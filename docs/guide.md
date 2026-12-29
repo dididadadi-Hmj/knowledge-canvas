@@ -21,6 +21,12 @@ Use one editing tab at a time. If you see a version conflict, export the current
 
 Double-click an empty area to create a node. Double-click text to edit that field. Drag a node to move it, drag its lower-right corner to resize it, or right-click it for more actions.
 
+**Independent node titles must be unique across boards.** The check ignores capitalization and surrounding whitespace. If you enter a duplicate, the editor identifies the other board. Keep typing to make the title unique. Leaving the field with a duplicate restores the previous title. Blank titles are allowed. References share their source title, and board names are separate.
+
+Generated titles and independent copies get a number such as `(2)` or `(3)` when needed. Existing duplicates in older projects are preserved. Importing a backup that introduces a new duplicate stops before replacing the current boards.
+
+Deleting a node or removing an image or paper leaves the files in `app/figure/` and `app/paper/`. Press **Ctrl Z** during the same editing session to undo the change.
+
 ### Choosing how much to show
 
 With the selection tool active, hover over a node. The toolbar appears above the card or, when space is tight, below it. You can also choose a mode in the editor.
