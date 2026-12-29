@@ -62,6 +62,14 @@ The canvas displays sizes from 8 to 120 px. The editor caps its preview at 40 px
 | Website | Enter the web address in the editor. | URL |
 | File or folder | Enter an absolute path or browse for the item. | Path to the original item |
 
+### How copies are named
+
+Knowledge Canvas names each copy after the node title at import time. For a node called **NeRF**, two images might become `figure/NeRF.png` and `figure/NeRF (2).jpg`. PDFs use a separate sequence, starting with `paper/NeRF.pdf` and `paper/NeRF (2).pdf`. The paper label starts with the saved filename without its extension. You can edit the label independently.
+
+If the node has no title, the first filename supplies the name for the batch. A mixed batch uses the first PDF. Characters that Windows disallows in filenames become underscores. Existing files are never overwritten. Importing the same file under the same title reuses the copy.
+
+Renaming a node leaves earlier copies in place. Removing an attachment only unlinks the file. The original stays where you selected it.
+
 ### Viewing and cropping images
 
 The first image serves as the cover. Switch to **Full** to see all images.
@@ -79,8 +87,6 @@ Open a linked file or folder from the editor or the expanded card. Windows opens
 ### Moving a project
 
 Copy the **entire project folder**, including the program files, `app/index.html`, and any `app/figure/` and `app/paper/` folders. HTML and JSON backups store relative paths to imported images and PDFs. You need the files themselves to open them on another computer.
-
-Knowledge Canvas reuses identical files. If a different file has the same name, it gets a new name. Removing an attachment from a node leaves its file on disk.
 
 ## Organizing boards
 
