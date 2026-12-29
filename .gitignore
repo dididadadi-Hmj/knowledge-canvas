@@ -1,5 +1,7 @@
-# Personal notebooks, attachments and exports
+# Start.cmd creates a private working copy from app/index.template.html.
 /app/index.html
+
+# Keep imported figures, papers, exports and autosave files local.
 /app/figure/
 /app/paper/
 *.json

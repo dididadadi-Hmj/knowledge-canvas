@@ -1,6 +1,9 @@
 * text=auto
+# Keep the Windows launcher and its PowerShell service on CRLF.
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+# Use LF for the browser code, demo template and documentation.
 *.js text eol=lf
 *.css text eol=lf
 *.html text eol=lf

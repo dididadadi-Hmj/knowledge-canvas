@@ -1,123 +1,133 @@
 <div align="center">
 
-# 知识画布 · Knowledge Canvas
+# Knowledge Canvas
 
-**在一张图里看清技术路线，进入每个节点读懂细节。**
+**Map a research field. Follow a connection. Open a board to see how a method works.**
 
-[下载 ZIP](https://github.com/dididadadi-Hmj/knowledge-canvas/archive/refs/heads/main.zip)　·　[快速开始](#快速开始)　·　[体验示例](#体验示例)　·　[使用指南](docs/guide.md)　·　[备份与迁移](#备份与迁移)
+[Download ZIP](https://github.com/dididadadi-Hmj/knowledge-canvas/archive/refs/heads/main.zip) · [Quick start](#quick-start) · [Explore the demo](#explore-the-demo) · [User guide](docs/guide.md) · [Backups](#backups-and-migration)
 
-![操作演示：展开传统几何重建节点，神经辐射场和 3D 高斯泼溅自动下移，连线和标签同步跟随。收起后全部复位。](docs/motion.gif)
+![Classical Geometry expands, two neighboring nodes move down with their connections, and all three return to their original positions.](docs/motion.gif)
 
-**精简 → 完整 → 精简**　·　节点自动让位，连线和标签同步移动，收起后回到原位。
+**Compact → Full → Compact**<br>
+Nearby nodes make room as you read. Lines and labels follow them back into place.
 
-Windows　 ·　 PowerShell 5.1　 ·　 HTML / CSS / JavaScript　 ·　 本地保存
+Windows · PowerShell 5.1 · HTML, CSS & JavaScript · Local storage
 
 </div>
 
-知识画布是一款在浏览器中编辑的个人知识图谱工具。你可以把一条研究路线画成流程图，在连线上写下方法解决的问题，再把论文、插图和阅读笔记放进节点。每个节点都可以继续展开为独立的无限画布。
+Knowledge Canvas is a visual notebook that runs in your browser. Trace how ideas evolved, label each connection with the problem a method solved, and keep papers and figures next to your notes. Any node can lead to another infinite canvas.
 
-## 快速开始
+## Quick start
 
-1. 在 Windows 上[下载项目](https://github.com/dididadadi-Hmj/knowledge-canvas/archive/refs/heads/main.zip)，将 ZIP **完整解压**到可写目录。
-2. 双击根目录的 **`启动知识画布.cmd`**。保留服务窗口，浏览器会打开 [本机画布](http://127.0.0.1:17836/)。
-3. 第一次打开即可编辑三维重建示例。双击空白处创建节点，双击文字修改内容。下次启动会继续上次的进度。
-4. 等右上角显示 **已保存** 后再关闭页面和服务窗口。
+1. [Download the ZIP](https://github.com/dididadadi-Hmj/knowledge-canvas/archive/refs/heads/main.zip) on Windows. Extract the entire archive to a folder you can write to.
+2. Double-click **`Start.cmd`** in the project root. Keep the PowerShell window open while you work. Your browser opens [the local canvas](http://127.0.0.1:17836/).
+3. Try the 3D Reconstruction demo. Double-click empty space to add a node or double-click existing text to edit it.
+4. Wait for **Saved** before closing the tab and the PowerShell window. Start the app again to pick up where you left off.
 
-无需安装依赖或注册账号。启动器通过 Windows PowerShell 在本机运行，浏览器可用 Edge 或 Chrome。画布和本地附件可离线使用，访问外部网址需要网络。
+No account, package installation, or build step is required. The canvas and your local attachments work offline. External links need an internet connection.
 
 > [!TIP]
-> 如果只想浏览示例，可以直接打开 [模板文件](app/index.template.html) 的本地副本。双击 HTML 时，编辑暂存在当前浏览器中。**需要自动写回 HTML 时，请用启动器。**
+> To preview the example, open `app/index.template.html` directly from the extracted folder. In this mode, changes stay in the browser. Use **`Start.cmd`** to save edits to your working HTML file.
 
-### 工作区全览
+### Workspace
 
-![知识画布实际界面，左侧是画布目录和收藏，中间是三维重建示例，右下角是小地图](docs/workspace.jpg)
+![The 3D Reconstruction board in Knowledge Canvas, with the board tree and favorites on the left, a canvas toolbar, and a minimap in the lower right.](docs/workspace.jpg)
 
-从左侧目录切换子画布，点右下角的小地图定位。要复现页首动图，悬停在中间一列的「传统几何重建」上，依次选择「精简」「完整」「精简」。留意下方两个节点，以及右侧「抗混叠」「训练加速」两条连线。
+Switch boards in the sidebar, or click the minimap to jump across a large board. To reproduce the animation, hover over **Classical Geometry** in the middle column. Choose **Compact**, then **Full**, then **Compact** again. Watch the two nodes below it and the **Antialiasing** and **Training speed** connections on the right.
 
-动图放慢了切换过程，方便观察。动画开关位于「画布设置 → 节点过渡动画」。
+The GIF slows down each transition for clarity. To disable motion, go to **Board settings → Animate node transitions**.
 
-## 体验示例
+## Explore the demo
 
-示例已写入模板，包含 **4 张画布、17 个节点、14 条连线和 3 张示意图**。试着从一个问题开始，看看「为什么 NeRF 之后又出现了不同的改进路线」。
+The example contains **4 boards, 17 nodes, 14 connections, and 3 illustrations**. Start with a question. Why did Mip-NeRF and Instant-NGP take different approaches to improving NeRF?
 
-1. **看分支**　按 <kbd>F</kbd> 查看全图。从「神经辐射场」沿两条线往右读，Mip-NeRF 关注多尺度混叠，Instant-NGP 关注训练速度。
-2. **读细节**　悬停在「神经辐射场」上，选择「完整」。相邻节点平滑让开，连线和标签同步移动。切回「预览」即可复位。
-3. **进子图**　点击节点的「子画布」，沿着「沿射线采样 → 查询辐射场 → 体渲染」阅读。点击顶部路径回到主图。
-4. **留笔记**　给节点补上一句话，选中关键词按 <kbd>Ctrl</kbd> + <kbd>B</kbd> 加粗。也可以按「论文」添加自己的 PDF。
+1. **Compare the branches.** Press <kbd>F</kbd> to fit the board. Follow the two lines from **Neural Radiance Fields**. Mip-NeRF addresses aliasing across scales. Instant-NGP speeds up training.
+2. **Read the details.** Hover over a node and choose **Full** to reveal the notes. Switch back to **Preview** to restore the layout.
+3. **Follow the process.** Open the child board for **Neural Radiance Fields** and follow **Ray Sampling → Field Queries → Volume Rendering**. Use the path at the top to return.
+4. **Add a note.** Select a phrase and press <kbd>Ctrl</kbd> + <kbd>B</kbd> to emphasize it. Use **Paper** to attach a PDF.
 
 <details>
-<summary>查看三维重建技术路线图（静态）</summary>
+<summary>View the static 3D reconstruction map</summary>
 
-![三维重建示例路线图，从传统几何重建、神经辐射场和高斯泼溅延伸到 COLMAP、Mip-NeRF、Instant-NGP 和 2DGS](docs/overview.svg)
+![Three approaches to 3D reconstruction and their connections to COLMAP, Mip-NeRF, Instant-NGP, and 2DGS](docs/overview.svg)
 
 </details>
 
-| 研究路线 | 子画布中的步骤 | 主图中的代表工作 |
-| :--- | :--- | :--- |
-| 传统几何重建 | 特征匹配 → 稀疏重建 → 稠密重建 | [COLMAP](https://colmap.github.io/) |
-| 神经辐射场 | 沿射线采样 → 查询辐射场 → 体渲染 | [NeRF](https://www.matthewtancik.com/nerf) · [Mip-NeRF](https://jonbarron.info/mipnerf/) · [Instant-NGP](https://nvlabs.github.io/instant-ngp/) |
-| 3D 高斯泼溅 | 初始化 → 投影与合成 ⇄ 优化与密度控制 | [3DGS](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/) · [2DGS](https://surfsplatting.github.io/) |
+| Approach | Inside the child board | Related projects |
+| --- | --- | --- |
+| Classical Geometry | Feature Matching → Sparse SfM → Dense MVS | [COLMAP](https://colmap.github.io/) |
+| Neural Radiance Fields | Ray Sampling → Field Queries → Volume Rendering | [NeRF](https://www.matthewtancik.com/nerf) · [Mip-NeRF](https://jonbarron.info/mipnerf/) · [Instant-NGP](https://nvlabs.github.io/instant-ngp/) |
+| 3D Gaussian Splatting | Initialization → Projection and Blending ⇄ Density Control | [3DGS](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/) · [2DGS](https://surfsplatting.github.io/) |
 
-## 功能一览
+## Features
 
-| 想做的事 | 操作方法 |
-| :--- | :--- |
-| 组织多层知识 | 在左侧目录新建或拖动子画布，按需要给任意节点添加下一级画布。可跨画布引用同一份内容。 |
-| 描述方法演进 | 从节点边缘拖出任意多条连线，分别设置标签、箭头、颜色、粗细、虚线和弯曲程度。 |
-| 切换阅读密度 | 悬停选择精简、预览或完整。标题、摘要、内容也可分别显示或隐藏。节点和连线标签随文字自动调整。 |
-| 标记重点 | 选中文字，局部调整字体、字号、颜色、粗体、斜体和下划线。 |
-| 整理插图 | 拖入或粘贴图片，点击放大，滚轮缩放，拖动查看。支持自由裁剪和固定比例裁剪，可恢复原图并单独调整卡片中的图片宽度。 |
-| 关联资料 | 添加网址、本地文件、文件夹或 PDF。点击关联的论文即可在新标签页打开本地文件。 |
-| 定位与恢复 | 用全局搜索、收藏或小地图找到节点。支持撤销、重做、JSON 导入导出，以及多页面写入冲突提示。 |
-
-### 常用快捷键
-
-| 快捷键 | 操作 | 快捷键 | 操作 |
-| --- | --- | --- | --- |
-| <kbd>空格</kbd> + 拖动 | 平移画布 | <kbd>F</kbd> | 适应画布 |
-| <kbd>N</kbd> | 添加节点 | <kbd>L</kbd> | 自由连线 |
-| <kbd>I</kbd> | 插入图片 | <kbd>Ctrl</kbd> + <kbd>K</kbd> | 全局搜索 |
-| <kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Y</kbd> | 撤销 / 重做 | <kbd>Ctrl</kbd> + <kbd>S</kbd> | 立即保存 |
-
-## 备份与迁移
-
-首次启动时，服务从 `app/index.template.html` 创建个人工作文件 `app/index.html`。后续编辑只写入工作文件。**更换电脑时请复制整个项目目录**，这样相对路径指向的附件也会一起带走。
-
-| 文件或目录 | 用途 |
+| Task | How it works |
 | --- | --- |
-| `app/index.html` | 自动生成，保存画布结构、文字、位置、样式和附件引用 |
-| `app/figure/` | 添加图片时创建，保留原图，裁剪范围单独记录在画布中 |
-| `app/paper/` | 添加论文时创建，存放本地 PDF |
-| `app/index.template.html` | 内置完整的三维重建 Demo，供首次启动使用 |
-| `app/server.ps1` | 提供本机读写、文件选择和附件访问 |
-| [`docs/guide.md`](docs/guide.md) | 详细操作、附件限制和示例论文出处 |
+| Organize ideas | Nest boards in the sidebar, give individual nodes child boards, and reference the same note across boards. |
+| Map relationships | Drag from a node’s edge to create as many connections as you need. Set labels, arrows, colors, line weight, dashes, and curvature. |
+| Adjust reading depth | Switch between Compact, Preview, and Full. Show or hide the title, summary, and content independently. Cards and labels resize to fit their text. |
+| Highlight a phrase | Style selected words with a different font, size, color, bold, italics, or underline. |
+| Work with figures | Paste or drop images, click to enlarge, scroll to zoom, and drag to pan. Crop freely or use a fixed ratio. Restore the original or change the display width at any time. |
+| Attach sources | Add URLs, files, folders, and papers. A linked PDF opens in a new tab from the local copy. |
+| Find and recover work | Search across boards, star nodes, and navigate with the minimap. Undo or redo edits, export JSON backups, and get a warning if another tab saves first. |
+
+### Shortcuts
+
+| Keys | Action | Keys | Action |
+| --- | --- | --- | --- |
+| <kbd>Space</kbd> + drag | Pan | <kbd>F</kbd> | Fit to view |
+| <kbd>N</kbd> | Add a node | <kbd>L</kbd> | Draw a connection |
+| <kbd>I</kbd> | Insert an image | <kbd>Ctrl</kbd> + <kbd>K</kbd> | Search |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Undo / redo | <kbd>Ctrl</kbd> + <kbd>S</kbd> | Save now |
+
+## Backups and migration
+
+On first launch, the local service copies the demo template to `app/index.html`. Future edits go into this working file. **Copy the entire project folder when moving to another computer** so relative paths to images and papers keep working.
+
+| File or folder | Purpose |
+| --- | --- |
+| `app/index.html` | Your boards, notes, positions, formatting, and attachment references |
+| `app/figure/` | Original images, created on first import. Crop settings live in the board data. |
+| `app/paper/` | Local PDF copies, created when you attach a paper |
+| `app/index.template.html` | The original, editable 3D Reconstruction demo |
+| `app/server.ps1` | The loopback service for saving, file selection, and attachment access |
+| [`docs/guide.md`](docs/guide.md) | Editing instructions, file limits, and links to the example papers |
 
 > [!IMPORTANT]
-> JSON 备份只记录本地附件的相对路径。通过「文件」或「文件夹」添加的外部绝对路径在换电脑后可能需要重新关联。导入 JSON 会替换当前画布，请先导出备份。
+> JSON backups contain paths to local attachments. Keep the files alongside your backup. Absolute links to other files and folders may need updating after a move. Importing JSON replaces the current boards, so export a backup first.
 
-仓库只包含示例、源码和文档。个人工作文件、附件和 JSON 备份默认由 Git 忽略。示例提供[七篇论文的获取入口](docs/guide.md#示例论文来源)，PDF 由使用者按需添加。
+Git ignores the working HTML file, imported images, PDFs, and JSON backups by default. The demo includes [links to seven papers](docs/guide.md#paper-sources). Download the PDFs you want and attach them from the corresponding nodes.
+
+## Troubleshooting
 
 <details>
-<summary><strong>常见问题</strong></summary>
+<summary><strong>The launcher closes or no page opens</strong></summary>
 
-**双击启动器后没有打开页面怎么办？**
+Check that the whole ZIP was extracted, the folder is writable, and the service window shows no errors. If Windows blocks a downloaded script, verify the source and inspect the script before unblocking the ZIP in its Properties dialog and extracting it again.
 
-确认 ZIP 已完整解压，且文件夹可写。查看服务窗口提示。如果 Windows 提示下载的脚本被阻止，请先核对下载来源和脚本内容，再通过 ZIP 的属性解除锁定并重新解压。
+</details>
 
-**如何换一个端口？**
+<details>
+<summary><strong>How can I use another port?</strong></summary>
 
-在项目根目录打开 Windows PowerShell，执行以下命令。若该项目已在运行，请先等保存完成并关闭原服务窗口。
+Wait for your changes to save and close the service for this project. Open Windows PowerShell in the project root and run the following command.
 
 ```powershell
 powershell.exe -NoProfile -STA -ExecutionPolicy RemoteSigned -File .\app\server.ps1 -Port 17840
 ```
 
-**怎样从空白画布开始？**
+</details>
 
-点「我的画布」旁的加号，新建顶层画布。示例会留在目录里，随时可以返回参考。
+<details>
+<summary><strong>How can I start with a blank board?</strong></summary>
 
-**如何找回原始示例？**
+Click the plus button next to **My boards**. Your new top-level board starts empty, and the demo remains available in the sidebar.
 
-将项目重新解压到一个新文件夹，先关闭原项目的服务，再启动新副本。原文件夹中的笔记仍然保留。
+</details>
+
+<details>
+<summary><strong>How can I restore the original demo?</strong></summary>
+
+Extract a fresh copy of the project to a new folder. Close the running service after your work is saved, then launch the new copy. Your original notes stay in the first folder.
 
 </details>
