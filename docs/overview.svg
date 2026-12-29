@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="458" viewBox="0 0 860 458" role="img" aria-labelledby="title desc">
-  <title id="title">知识画布 Knowledge Canvas · 三维重建技术路线示例</title>
-  <desc id="desc">三维重建分为传统几何重建、神经辐射场与 3D 高斯泼溅。传统几何重建的代表工具是 COLMAP。神经辐射场的抗混叠与训练加速分别对应 Mip-NeRF 和 Instant-NGP。2DGS 对高斯泼溅作出几何改进。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="936" height="458" viewBox="0 0 936 458" lang="en" role="img" aria-labelledby="title desc">
+  <title id="title">Knowledge Canvas · 3D Reconstruction</title>
+  <desc id="desc">Three approaches to 3D reconstruction. Classical Geometry leads to COLMAP. Neural Radiance Fields branch into Mip-NeRF for anti-aliasing and Instant-NGP for faster training. 2DGS improves surface reconstruction with Gaussian splats.</desc>
   <defs>
     <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
       <circle cx="8" cy="8" r="1" fill="#d9ddea"/>
@@ -18,8 +18,8 @@
     <g id="green-arrow"><path d="M-8-4.5 0 0-8 4.5Z" fill="#219d81"/></g>
     <g id="orange-arrow"><path d="M-8-4.5 0 0-8 4.5Z" fill="#de812f"/></g>
     <g id="route">
-      <rect y="3" width="202" height="90" rx="15" fill="#384989" opacity=".055"/>
-      <rect width="202" height="90" rx="15" fill="#fff" stroke="currentColor" stroke-opacity=".62" stroke-width="1.4"/>
+      <rect y="3" width="278" height="90" rx="15" fill="#384989" opacity=".055"/>
+      <rect width="278" height="90" rx="15" fill="#fff" stroke="currentColor" stroke-opacity=".62" stroke-width="1.4"/>
       <circle cx="32" cy="30" r="17" fill="currentColor" fill-opacity=".12"/>
     </g>
     <g id="work">
@@ -28,46 +28,46 @@
       <rect x="1" y="16" width="4" height="40" rx="2" fill="currentColor"/>
     </g>
     <style>
-      text { font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill:#202947 }
+      text { font-family: "Segoe UI", Arial, Helvetica, "Liberation Sans", sans-serif; fill:#202947 }
       .heading { font-size:19px; font-weight:700 }
-      .detail { font-size:16px; fill:#50607b }
+      .route { font-size:17px; font-weight:700 }
+      .detail { font-size:15px; fill:#50607b }
       .year { font-size:15px; font-weight:500; text-anchor:end; fill:#67758f }
-      .edge { font-size:16px; font-weight:600; text-anchor:middle; fill:currentColor }
+      .edge { font-size:14px; font-weight:600; text-anchor:middle; fill:currentColor }
       .icon { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
     </style>
   </defs>
 
-  <rect x="1" y="1" width="858" height="456" rx="19" fill="#f9faff" stroke="#d6dbea"/>
-  <rect x="6" y="62" width="848" height="389" rx="14" fill="url(#grid)"/>
-  <path fill="#fff" d="M2 61V20Q2 2 20 2H840Q858 2 858 20V61Z"/>
-  <path d="M2 61.5H858" stroke="#dce1ed"/>
+  <rect x="1" y="1" width="934" height="456" rx="19" fill="#f9faff" stroke="#d6dbea"/>
+  <rect x="6" y="62" width="924" height="389" rx="14" fill="url(#grid)"/>
+  <path fill="#fff" d="M2 61V20Q2 2 20 2H916Q934 2 934 20V61Z"/>
+  <path d="M2 61.5H934" stroke="#dce1ed"/>
   <use href="#brand" x="23" y="14"/>
-  <text x="70" y="40" font-size="24" font-weight="700">知识画布</text>
-  <text x="181" y="39" font-size="19" font-weight="500" style="fill:#6558cc">Knowledge Canvas</text>
-  <text x="834" y="38" class="detail" text-anchor="end">三维重建技术路线示例</text>
+  <text x="70" y="40" font-size="24" font-weight="700">Knowledge Canvas</text>
+  <text x="910" y="38" class="detail" text-anchor="end">3D Reconstruction · Three approaches</text>
 
   <!-- The three branches share an origin. Their end points match the card centres. -->
   <g fill="none" stroke-width="2.4">
-    <path d="M198 239C234 239 214 120 258 120M467 120H619" stroke="#568feb"/>
-    <path d="M198 258H258M467 250C492 250 482 212 507 212H619M467 266C492 266 482 304 507 304H619" stroke="#29ab8b"/>
-    <path d="M198 277C234 277 214 396 258 396M467 396H619" stroke="#ed9342"/>
+    <path d="M198 239C234 239 214 120 258 120M543 120H695" stroke="#568feb"/>
+    <path d="M198 258H258M543 250C568 250 558 212 583 212H695M543 266C568 266 558 304 583 304H695" stroke="#29ab8b"/>
+    <path d="M198 277C234 277 214 396 258 396M543 396H695" stroke="#ed9342"/>
   </g>
   <use href="#blue-arrow" x="264" y="120"/>
-  <use href="#blue-arrow" x="625" y="120"/>
+  <use href="#blue-arrow" x="701" y="120"/>
   <use href="#green-arrow" x="264" y="258"/>
-  <use href="#green-arrow" x="625" y="212"/>
-  <use href="#green-arrow" x="625" y="304"/>
+  <use href="#green-arrow" x="701" y="212"/>
+  <use href="#green-arrow" x="701" y="304"/>
   <use href="#orange-arrow" x="264" y="396"/>
-  <use href="#orange-arrow" x="625" y="396"/>
-  <g class="labels">
-    <rect x="507" y="104" width="88" height="32" rx="10" fill="#edf4ff" stroke="#bfdaff"/>
-    <text x="551" y="126" class="edge" color="#285eb5">代表工具</text>
-    <rect x="515" y="196" width="72" height="32" rx="10" fill="#e7f8f2" stroke="#ace4d4"/>
-    <text x="551" y="218" class="edge" color="#11765e">抗混叠</text>
-    <rect x="507" y="288" width="88" height="32" rx="10" fill="#e7f8f2" stroke="#ace4d4"/>
-    <text x="551" y="310" class="edge" color="#11765e">训练加速</text>
-    <rect x="507" y="380" width="88" height="32" rx="10" fill="#fff2e6" stroke="#f8d1ad"/>
-    <text x="551" y="402" class="edge" color="#a75110">几何改进</text>
+  <use href="#orange-arrow" x="701" y="396"/>
+  <g class="labels" transform="translate(76 0)">
+    <rect x="509" y="104" width="84" height="32" rx="10" fill="#edf4ff" stroke="#bfdaff"/>
+    <text x="551" y="126" class="edge" color="#285eb5">Toolkit</text>
+    <rect x="498" y="196" width="106" height="32" rx="10" fill="#e7f8f2" stroke="#ace4d4"/>
+    <text x="551" y="218" class="edge" color="#11765e">Anti-aliasing</text>
+    <rect x="492" y="288" width="118" height="32" rx="10" fill="#e7f8f2" stroke="#ace4d4"/>
+    <text x="551" y="310" class="edge" color="#11765e">Faster training</text>
+    <rect x="501" y="380" width="100" height="32" rx="10" fill="#fff2e6" stroke="#f8d1ad"/>
+    <text x="551" y="402" class="edge" color="#a75110">Geometry</text>
   </g>
 
   <!-- A small triangulated surface, drawn directly in SVG. -->
@@ -88,8 +88,8 @@
       <circle cx="58" cy="61" r="2.5"/><circle cx="84" cy="54" r="2.5"/>
       <circle cx="102" cy="62" r="2.5"/><circle cx="126" cy="64" r="2.5"/>
     </g>
-    <text x="88" y="126" text-anchor="middle" font-size="22" font-weight="700">三维重建</text>
-    <text x="88" y="151" text-anchor="middle" font-size="15" style="fill:#6354bf">3D Reconstruction</text>
+    <text x="88" y="126" text-anchor="middle" font-size="16" font-weight="700">3D Reconstruction</text>
+    <text x="88" y="151" text-anchor="middle" font-size="15" style="fill:#6354bf">Multiple views</text>
   </g>
   <g stroke-width="1.5" fill="#fff">
     <circle cx="198" cy="239" r="4" stroke="#568feb"/>
@@ -100,8 +100,8 @@
   <g transform="translate(265 75)" color="#417ad7">
     <use href="#route"/>
     <path class="icon" d="M23 25 32 20 41 25V35L32 40 23 35ZM23 25 32 30 41 25M32 30V40"/>
-    <text x="58" y="37" class="heading">传统几何重建</text>
-    <text x="17" y="68" class="detail">多视图匹配与三角测量</text>
+    <text x="57" y="36" class="route">Classical Geometry</text>
+    <text x="17" y="68" class="detail">Match features and triangulate</text>
   </g>
   <g transform="translate(265 213)" color="#16896e">
     <use href="#route"/>
@@ -112,8 +112,8 @@
         <circle cx="40" cy="30" r="2.5"/><circle cx="33" cy="38" r="2.5"/>
       </g>
     </g>
-    <text x="58" y="37" class="heading">神经辐射场</text>
-    <text x="17" y="68" class="detail">连续场景表示与体渲染</text>
+    <text x="57" y="36" class="route">Neural Radiance Fields</text>
+    <text x="17" y="68" class="detail">Render a learned radiance field</text>
   </g>
   <g transform="translate(265 351)" color="#db7922">
     <use href="#route"/>
@@ -122,32 +122,32 @@
       <ellipse cx="38" cy="33" rx="3.5" ry="6" transform="rotate(-30 38 33)" opacity=".74"/>
       <circle cx="27" cy="35" r="3.4" opacity=".63"/>
     </g>
-    <text x="58" y="37" class="heading">3D 高斯泼溅</text>
-    <text x="17" y="68" class="detail">显式高斯表示与实时渲染</text>
+    <text x="57" y="36" class="route">3D Gaussian Splatting</text>
+    <text x="17" y="68" class="detail">Render splats in real time</text>
   </g>
 
-  <g transform="translate(626 84)" color="#568feb">
+  <g transform="translate(702 84)" color="#568feb">
     <use href="#work"/>
     <text x="18" y="29" class="heading">COLMAP</text>
     <text x="195" y="28" class="year">2016</text>
-    <text x="18" y="54" class="detail">稀疏与稠密重建</text>
+    <text x="18" y="54" class="detail">Sparse and dense clouds</text>
   </g>
-  <g transform="translate(626 176)" color="#29ab8b">
+  <g transform="translate(702 176)" color="#29ab8b">
     <use href="#work"/>
     <text x="18" y="29" class="heading">Mip-NeRF</text>
     <text x="195" y="28" class="year">2021</text>
-    <text x="18" y="54" class="detail">减少多尺度混叠</text>
+    <text x="18" y="54" class="detail">Multiscale anti-aliasing</text>
   </g>
-  <g transform="translate(626 268)" color="#29ab8b">
+  <g transform="translate(702 268)" color="#29ab8b">
     <use href="#work"/>
     <text x="18" y="29" class="heading">Instant-NGP</text>
     <text x="195" y="28" class="year">2022</text>
-    <text x="18" y="54" class="detail">多分辨率哈希编码</text>
+    <text x="18" y="54" class="detail">Multiresolution hashing</text>
   </g>
-  <g transform="translate(626 360)" color="#ed9342">
+  <g transform="translate(702 360)" color="#ed9342">
     <use href="#work"/>
     <text x="18" y="29" class="heading">2DGS</text>
     <text x="195" y="28" class="year">2024</text>
-    <text x="18" y="54" class="detail">用二维圆盘贴合表面</text>
+    <text x="18" y="54" class="detail">Fit 2D disks to surfaces</text>
   </g>
 </svg>
