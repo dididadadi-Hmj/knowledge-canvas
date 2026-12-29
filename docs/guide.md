@@ -64,11 +64,17 @@ The canvas displays sizes from 8 to 120 px. The editor caps its preview at 40 px
 
 ### How copies are named
 
-Knowledge Canvas names each copy after the node title at import time. For a node called **NeRF**, two images might become `figure/NeRF.png` and `figure/NeRF (2).jpg`. PDFs use a separate sequence, starting with `paper/NeRF.pdf` and `paper/NeRF (2).pdf`. The paper label starts with the saved filename without its extension. You can edit the label independently.
+Images and PDFs follow the node title. For a node called **NeRF**, two images might become `figure/NeRF.png` and `figure/NeRF (2).jpg`. PDFs use a separate sequence, starting with `paper/NeRF.pdf` and `paper/NeRF (2).pdf`.
 
 If the node has no title, the first filename supplies the name for the batch. A mixed batch uses the first PDF. Characters that Windows disallows in filenames become underscores. Existing files are never overwritten. Importing the same file under the same title reuses the copy.
 
-Renaming a node leaves earlier copies in place. Removing an attachment only unlinks the file. The original stays where you selected it.
+### Renaming a node
+
+Launch the app with **Start.cmd**, edit the title and wait for **Saved**. The app renames existing project attachments and updates their relative paths. Undo and redo also synchronize on save. Clearing a title keeps the current filenames. Image order, widths, crops and custom PDF labels stay intact. Default PDF labels follow the new filenames. Web links and manually linked paths stay as entered.
+
+When multiple nodes share a file, each title can have its own filename. Where possible, the app creates hard links to share disk space. Editing the underlying file affects all its hard links. Otherwise the app makes a separate copy. Reference nodes still share their source node's attachments.
+
+The local server uses a map in `index.html` to resolve earlier media URLs. Windows shortcuts outside the app do not use this map. Leave file renaming to the app. If a file is locked, close the program holding it and retry the save. Removing an attachment from a node only unlinks it. The source file you imported stays in place.
 
 ### Viewing and cropping images
 
