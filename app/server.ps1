@@ -209,6 +209,9 @@ function Save-CanvasMedia($Stream,$Data) {
     # All image formats share a sequence. Only reuse files in this title's sequence.
     $family = Get-CanvasFamily $stem
     $taken = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($path in $script:undoMedia.Keys) {
+        if ($path.StartsWith("$folder/")) { [void]$taken.Add([IO.Path]::GetFileNameWithoutExtension($path)) }
+    }
     foreach ($alias in (Read-CanvasAliases).Keys) {
         if ($alias.StartsWith("$folder/")) { [void]$taken.Add([IO.Path]::GetFileNameWithoutExtension($alias)) }
     }
@@ -237,7 +240,132 @@ function Save-CanvasMedia($Stream,$Data) {
     $writer = [IO.File]::Open($dest,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
     try { $writer.Write($bytes,0,$bytes.Length); $writer.Flush($true) }
     finally { $writer.Dispose() }
+    $script:pendingUploads["$folder/$leaf"] = $true
     Send-CanvasJson $Stream @{ok=$true;path="$folder/$leaf"}
+}
+
+# Deletions are explicit edits. Never infer them from a missing node in an import
+# or from files on disk. The undo pool is private to this service instance.
+$script:pendingUploads = @{}
+$script:undoMedia = @{}
+$undoDir = [IO.Path]::Combine($PSScriptRoot,'.canvas-undo')
+$script:ownsUndoDir = $false
+
+function Get-CanvasMediaUse($Graph,$Aliases) {
+    $use = @{all=@{};owned=@{}}
+    if (!$Graph) { return $use }
+    foreach ($board in $Graph['boards']) {
+        foreach ($node in $board['nodes']) {
+            if ($node['ref']) { continue }
+            $owner = $node['id']
+            foreach ($path in $node['images']) {
+                if ($path -isnot [string] -or !$path.StartsWith('figure/',[StringComparison]::OrdinalIgnoreCase)) { continue }
+                $path = 'figure/' + $path.Substring(7)
+                if (!(Test-CanvasRelative $path)) { continue }
+                if ($Aliases[$path]) { $path = $Aliases[$path] }
+                $use.all[$path] = $true
+                $use.owned["$owner|$path"] = $true
+            }
+            foreach ($link in $node['links']) {
+                $path = $link['path']
+                if ($path -isnot [string]) { continue }
+                $managed = $false
+                if ($link['kind'] -eq 'file') {
+                    # Ordinary file links can pin a project file, but cannot authorize removal.
+                    if ($path -match '^[a-zA-Z]:[\\/]') {
+                        try { $path = [IO.Path]::GetFullPath($path) } catch { continue }
+                        if (!$path.StartsWith($PSScriptRoot+'\',[StringComparison]::OrdinalIgnoreCase)) { continue }
+                        $path = $path.Substring($PSScriptRoot.Length+1)
+                    }
+                    $path = $path.Replace('\','/')
+                } elseif ($link['kind'] -eq 'paper' -and $path -like 'paper/*') {
+                    $managed = !$link['manualPath']
+                } else { continue }
+                if ($path -match '^(figure|paper)/') {
+                    $path = $Matches[1].ToLowerInvariant() + $path.Substring($Matches[1].Length)
+                }
+                if (!(Test-CanvasRelative $path)) { continue }
+                if ($Aliases[$path]) { $path = $Aliases[$path] }
+                $use.all[$path] = $true
+                if ($managed) { $use.owned["$owner|$path"] = $true }
+            }
+        }
+    }
+    return $use
+}
+
+function Assert-CanvasFolder([string]$Directory) {
+    if (![IO.Directory]::Exists($Directory) -or
+        ([IO.File]::GetAttributes($Directory) -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Invalid attachment directory.'
+    }
+}
+
+function Add-CanvasRemovalPlan($Plan,$Graph,$Saved,$Edits) {
+    $Plan.removed = @{}
+    $Plan.restored = @{}
+    $Plan.kept = 0
+    if (!$script:undoMedia.Count -and !$script:pendingUploads.Count -and !$Edits['remove']) { return }
+    $current = Get-CanvasMediaUse $Graph $Plan.aliases
+    $Plan.inUse = $current.all
+    foreach ($path in $script:undoMedia.Keys) {
+        # On undo, a rename may also be pending. In that case restore the source first.
+        if (!$current.all[$path] -and !($Plan.aliases[$path] -and $current.all[$Plan.aliases[$path]])) { continue }
+        $entry = $script:undoMedia[$path]
+        Assert-CanvasFolder $undoDir
+        Assert-CanvasFolder ([IO.Path]::GetDirectoryName($entry.original))
+        if ([IO.File]::Exists($entry.original) -or
+            ([IO.File]::GetAttributes($entry.temp) -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Cannot restore this attachment without a conflict.'
+        }
+        $Plan.restored[$path] = $entry
+    }
+    if (!$Edits['remove']) { return }
+    $oldAliases = Get-CanvasAliases $Saved
+    $before = Get-CanvasMediaUse $Saved $oldAliases
+    $seen = @{}
+    foreach ($edit in $Edits['remove']) {
+        if ($edit -isnot [Collections.IDictionary] -or $edit['key'] -notmatch '^[a-zA-Z0-9_-]{1,100}$') { continue }
+        foreach ($item in $edit['entries']) {
+            if ($item -isnot [Collections.IDictionary] -or $item['path'] -isnot [string]) { continue }
+            $path = $item['path']
+            if (!(Test-CanvasRelative $path)) { continue }
+            if ($oldAliases[$path]) { $path = $oldAliases[$path] }
+            if ($seen[$path]) { continue }
+            if (!$before.owned["$($item['id'])|$path"] -and !$script:pendingUploads[$path]) { continue }
+            $seen[$path] = $true
+            if ($current.all[$path] -or $Plan.aliases[$path]) { $Plan.kept++; continue }
+            $source = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,$path))
+            if (![IO.File]::Exists($source)) { continue }
+            Assert-CanvasFolder ([IO.Path]::GetDirectoryName($source))
+            if ([IO.File]::GetAttributes($source) -band [IO.FileAttributes]::ReparsePoint) { throw 'Invalid attachment.' }
+            $temp = [IO.Path]::Combine($undoDir,('.canvas-undo-'+[guid]::NewGuid().ToString('N')+'.tmp'))
+            $Plan.removed[$path] = @{original=$source;temp=$temp;key=$edit['key']}
+        }
+    }
+}
+
+function Clear-CanvasUndo($History) {
+    # Only expire temporary files created by successful removals in this process.
+    foreach ($path in @($script:undoMedia.Keys)) {
+        $entry = $script:undoMedia[$path]
+        if ($History -contains $entry.key) { continue }
+        try {
+            Assert-CanvasFolder $undoDir
+            if ([IO.File]::Exists($entry.temp)) {
+                if ([IO.File]::GetAttributes($entry.temp) -band [IO.FileAttributes]::ReparsePoint) { continue }
+                [IO.File]::Delete($entry.temp)
+            }
+            $script:undoMedia.Remove($path)
+        } catch { Write-Warning $_.Exception.Message }
+    }
+    if ($script:ownsUndoDir -and !$script:undoMedia.Count) {
+        try {
+            Assert-CanvasFolder $undoDir
+            [IO.Directory]::Delete($undoDir,$false)
+            $script:ownsUndoDir = $false
+        } catch { Write-Warning $_.Exception.Message }
+    }
 }
 
 # Plan changes across all boards before touching a file. References share their source node.
@@ -319,6 +447,12 @@ function Get-CanvasMediaPlan($Graph,$Saved) {
             }
         }
     }
+    # Until an undo expires, keep its original name available for restoration.
+    foreach ($path in $script:undoMedia.Keys) {
+        $taken[$path.Substring(0,$path.LastIndexOf('.'))] = $path
+        $files[$path] = $script:undoMedia[$path].original
+        $managed[$path] = $true
+    }
     $reserved = @{}
     foreach ($key in $aliases.Keys) { $reserved[$key.Substring(0,$key.LastIndexOf('.'))] = $aliases[$key] }
     $assigned = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
@@ -376,6 +510,18 @@ function Get-CanvasMediaPlan($Graph,$Saved) {
 function Write-CanvasTransaction($Plan,[string]$TempFile) {
     $done = [Collections.ArrayList]::new()
     try {
+        if ($Plan.removed.Count) {
+            if (![IO.Directory]::Exists($undoDir)) {
+                $dir = [IO.Directory]::CreateDirectory($undoDir)
+                $script:ownsUndoDir = $true
+                $dir.Attributes = $dir.Attributes -bor [IO.FileAttributes]::Hidden
+            }
+            Assert-CanvasFolder $undoDir
+        }
+        foreach ($entry in $Plan.restored.Values) {
+            [IO.File]::Move($entry.temp,$entry.original)
+            [void]$done.Add(@{source=$entry.temp;dest=$entry.original;move=$true})
+        }
         # Create shared names first, while all the original files are still in place.
         foreach ($op in $Plan.operations) {
             if ($op.move) { continue }
@@ -393,6 +539,10 @@ function Write-CanvasTransaction($Plan,[string]$TempFile) {
             if (!$op.move) { continue }
             [IO.File]::Move($op.source,$op.dest)
             [void]$done.Add($op)
+        }
+        foreach ($entry in $Plan.removed.Values) {
+            [IO.File]::Move($entry.original,$entry.temp)
+            [void]$done.Add(@{source=$entry.original;dest=$entry.temp;move=$true})
         }
         [IO.File]::Replace($TempFile,$indexPath,[Management.Automation.Language.NullString]::Value)
     } catch {
@@ -472,11 +622,16 @@ function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
     if (!(Test-CanvasTitles $Graph $saved)) {
         return Send-CanvasError $Stream 409 'Node titles must be unique across boards. Choose a different title.'
     }
+    $edits = $Graph['mediaEdits']
+    $hasEdits = $Graph.ContainsKey('mediaEdits')
+    if ($hasEdits) { [void]$Graph.Remove('mediaEdits') }
+    if ($edits -isnot [Collections.IDictionary]) { $edits = @{} }
     $plan = Get-CanvasMediaPlan $Graph $saved
+    Add-CanvasRemovalPlan $plan $Graph $saved $edits
     $hadAliases = $Graph.ContainsKey('mediaAliases')
     if ($hadAliases) { [void]$Graph.Remove('mediaAliases') }
     if ($plan.aliases.Count) { $Graph['mediaAliases'] = $plan.aliases }
-    if ($plan.changes.Count -or $hadAliases -or $plan.aliases.Count) {
+    if ($hasEdits -or $plan.changes.Count -or $hadAliases -or $plan.aliases.Count) {
         $RawJson = $jsonParser.Serialize($Graph)
     }
     # Escaped literals cannot terminate a script element, even with HTML in a note.
@@ -494,12 +649,23 @@ function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
             }
             $writer.Flush($true)
         } finally { $writer.Dispose() }
-        Write-CanvasTransaction $plan $tmp
+        try { Write-CanvasTransaction $plan $tmp }
+        catch [IO.IOException] {
+            Write-Warning $_.Exception.Message
+            return Send-CanvasError $Stream 409 'Save failed. Close any file in use, check the project folder, then retry.'
+        }
     } finally {
         # Only a failed transaction can leave its own newly-created temporary file here.
         if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) }
     }
-    Send-CanvasJson $Stream @{ok=$true;revision=$Graph['revision'];mediaChanges=$plan.changes.ToArray()}
+    foreach ($path in $plan.restored.Keys) { $script:undoMedia.Remove($path) }
+    foreach ($path in $plan.removed.Keys) { $script:undoMedia[$path] = $plan.removed[$path] }
+    foreach ($path in @($script:pendingUploads.Keys)) {
+        if ($plan.inUse[$path] -or $plan.removed[$path]) { $script:pendingUploads.Remove($path) }
+    }
+    if ($edits['history'] -is [array]) { Clear-CanvasUndo $edits['history'] }
+    Send-CanvasJson $Stream @{ok=$true;revision=$Graph['revision'];mediaChanges=$plan.changes.ToArray()
+        mediaRemoved=$plan.removed.Count;mediaKept=$plan.kept;mediaRestored=$plan.restored.Count}
 }
 
 function Select-CanvasAttachment($Stream,[string]$Kind) {
@@ -685,6 +851,7 @@ try {
 } finally {
     foreach ($item in $waiting) { $item.client.Close() }
     $listener.Stop()
+    Clear-CanvasUndo @()
     $mutex.ReleaseMutex()
     $mutex.Dispose()
 }

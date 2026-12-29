@@ -93,6 +93,40 @@ const small=()=>matchMedia('(max-width: 800px)').matches;
 let selected='',lineId='',drag=null,tool='pointer',sourceId='',space=false,cam,activePanel=null;
 let shiftX=0,shiftY=0,movedAt=-Infinity;
 const undoStack=[],redoStack=[];
+// A removal belongs to the transition between snapshots, never to exported board data.
+const removalHistory=new WeakMap(),importHistory=new WeakSet(),pendingRemovals=new Set();
+function removalSteps(){
+  return [...undoStack,...redoStack].map(state=>removalHistory.get(state)).filter(Boolean);
+}
+function projectMedia(n,images=n.images,links=n.links){
+  if(n.ref)return [];
+  return [...images.filter(isFigure),...links.filter(l=>l?.kind==='paper'&&!l.manualPath&&isPaper(l.path)).map(l=>l.path)];
+}
+function queueMediaRemoval(n,images,links){
+  if(local)return;
+  const paths=new Set(projectMedia(n,images,links));
+  if(!paths.size)return;
+  const snapshot=undoStack.at(-1);
+  let step=removalHistory.get(snapshot);
+  if(!step){
+    step={key:uid(),entries:[]};
+    removalHistory.set(snapshot,step);
+  }
+  for(const path of paths)step.entries.push({id:n.id,path});
+  pendingRemovals.add(step);
+}
+function mediaFeedback({mediaRemoved=0,mediaKept=0,mediaRestored=0}){
+  const messages=[];
+  const count=n=>n+(n===1?' file':' files');
+  if(mediaRemoved)messages.push(count(mediaRemoved)+' deleted');
+  if(mediaKept)messages.push(mediaKept+(mediaKept===1?' shared file kept':' shared files kept'));
+  if(mediaRestored){
+    messages.push(count(mediaRestored)+' restored');
+    render();
+    syncMediaEditor(new Map(allNodes().map(n=>[n.id,n])));
+  }
+  if(messages.length)toast(messages.join(' · '),3400);
+}
 function toast(msg,delay=2700){
   clearTimeout(toastTimer);$('#toast').hidden=false;$('#toast').textContent=msg;
   toastTimer=setTimeout(()=>$('#toast').hidden=true,delay);
@@ -125,9 +159,13 @@ async function save(){
   try {
     if(local) localStorage.setItem('canvas:'+location.pathname,JSON.stringify(graph));
     else {
-      const res=await api('save',{...graph,revision:revision+1});
+      // Acknowledge only the submitted batch. New edits and failed requests stay queued.
+      const remove=[...pendingRemovals],history=removalSteps().map(step=>step.key);
+      const res=await api('save',{...graph,revision:revision+1,mediaEdits:{remove,history}});
+      for(const step of remove)pendingRemovals.delete(step);
       graph.revision=revision=res.revision;
       if(res.mediaChanges?.length)applyMediaChanges(res.mediaChanges);
+      mediaFeedback(res);
     }
   } catch(e) {
     fail=local?'Browser storage is full. Export a backup.':e.message;
@@ -154,9 +192,21 @@ function historyStep(restore,other){
   const next=restore.at(-1),same=next.active===graph.active;
   const apply=()=>{
     finishMotion();
+    const step=removalHistory.get(next);
+    if(step){
+      removalHistory.delete(next);
+      removalHistory.set(graph,step);
+      if(restore===redoStack)pendingRemovals.add(step);
+      else pendingRemovals.delete(step);
+    }
+    if(importHistory.has(next)){
+      importHistory.delete(next);importHistory.add(graph);
+      pendingRemovals.clear();
+    }
     other.push(graph);
     graph=restore.pop();graph.revision=revision;lastEdit='';
     enter(current().id,false,same);change();
+    if(step&&!local)save();
   };
   if(same)transitionLayout(apply);else apply();
 }
@@ -414,6 +464,9 @@ function applyMediaChanges(changes){
   for(const {id,from,to} of changes){
     if(!paths.has(id))paths.set(id,new Map());
     paths.get(id).set(from,to);
+  }
+  for(const step of new Set([...pendingRemovals,...removalSteps()])){
+    for(const item of step.entries)item.path=paths.get(item.id)?.get(item.path)??item.path;
   }
   for(const state of [graph,...undoStack,...redoStack]){
     for(const b of state.boards)for(const v of b.nodes){

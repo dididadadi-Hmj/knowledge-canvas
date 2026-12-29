@@ -509,14 +509,21 @@ function editNode(id,focus=false){
     else if(cmd==='lock')n.locked=!n.locked;
     else if(cmd==='star')n.star=!n.star;
     else if(cmd==='delimg'){
-      if(isFigure(v.images[+param]))toast('Image unlinked. The file is still in figure/.');
+      if(isFigure(v.images[+param])){
+        if(local)toast('Browser storage only. The file stays on disk.');
+        else queueMediaRemoval(v,[v.images[+param]],[]);
+      }
       if(+param<v.images.length)v.images.splice(+param,1);else delete v.art;
       v.imageViews?.splice(+param,1);
       v.imageWidths?.splice(+param,1);
       if(!v.imageViews?.some(Boolean))delete v.imageViews;
     }
     else if(cmd==='dellink'){
-      if(v.links[+param]?.kind==='paper')toast('Paper unlinked. The file is still in paper/.');
+      const link=v.links[+param];
+      if(link?.kind==='paper'){
+        if(local||link.manualPath)toast('Paper unlinked. The file stays on disk.');
+        else queueMediaRemoval(v,[],[link]);
+      }
       v.links.splice(+param,1);
     }
     refresh();editNode(n.id);
@@ -594,10 +601,15 @@ function detachReference(n,source){
   assignCopyTitle(n);
   delete n.ref;
 }
+function removalNotice(nodes){
+  if(!nodes.some(n=>projectMedia(n).length))return '';
+  return local?' Browser storage only. Files stay on disk.':
+    ' Saving deletes imported images and PDFs when no other node uses them. Shared files stay on disk.';
+}
 function removeNode(n){
   const refs=allNodes().filter(o=>o.ref===n.id);
-  confirmAction('Delete node','Remove “'+(content(n).title||'this node')+'” and its connections? '+(n.child?'The linked board will be kept. ':'')+(refs.length?'Linked copies will become independent. ':'')+'Attachment files will stay on disk.',()=>{
-    mark();
+  confirmAction('Delete node','Remove “'+(content(n).title||'this node')+'” and its connections?'+(n.child?' The linked board will be kept.':'')+(refs.length?' Linked copies will become independent.':'')+removalNotice([n]),()=>{
+    mark();queueMediaRemoval(n);
     current().nodes=current().nodes.filter(k=>k!==n);
     refs.forEach(r=>detachReference(r,n));
     current().edges=current().edges.filter(e=>e.a!==n.id&&e.b!==n.id);
@@ -898,7 +910,7 @@ function search(ref=false){
 }
 function exportData(){
   const link=document.createElement('a');
-  const {mediaAliases,...backup}=graph;
+  const {mediaAliases,mediaEdits,...backup}=graph;
   link.href=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
   link.download='Knowledge-Canvas-'+new Date().toISOString().slice(0,10)+'.json';link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),4000);
@@ -972,7 +984,9 @@ $('#load').onchange=async e=>{
     const conflict=importedConflict(data);
     if(conflict){toast('Node titles must be unique. Duplicate in backup: “'+conflict+'”.',5500);return}
     confirmAction('Import backup','Replace your current boards with this backup ('+data.boards.length+' total)? You can undo the import. Export your current work first to keep a copy.',()=>{
-      mark();graph=data;graph.revision=revision;enter(graph.active);
+      mark();importHistory.add(undoStack.at(-1));pendingRemovals.clear();
+      delete data.mediaEdits;
+      graph=data;graph.revision=revision;enter(graph.active);
     },'Import');
   }catch{toast('Could not read the backup. Check its JSON format and version.')}
   finally{e.target.value=''}
@@ -1140,8 +1154,9 @@ function renameBoard(id=current().id){
 function removeBoard(){
   const b=current();
   if(graph.boards.length===1){toast('Keep at least one board.');return}
-  confirmAction('Delete board','Remove “'+b.title+'” and its contents? Child boards will become independent. You can undo this action.',()=>{
+  confirmAction('Delete board','Remove “'+b.title+'” and its contents? Child boards will become independent. You can undo this action.'+removalNotice(b.nodes),()=>{
     mark();const tree=directory(),parent=tree.parents.get(b.id);
+    for(const n of b.nodes)queueMediaRemoval(n);
     for(const child of tree.groups.get(b.id)){child.parentId=null;delete child.rank}
     const originals=new Map(b.nodes.map(n=>[n.id,n]));
     graph.boards=graph.boards.filter(o=>o!==b);
