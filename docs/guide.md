@@ -25,7 +25,7 @@ Double-click an empty area to create a node. Double-click text to edit that fiel
 
 Generated titles and independent copies get a number such as `(2)` or `(3)` when needed. Existing duplicates in older projects are preserved. Importing a backup that introduces a new duplicate stops before replacing the current boards.
 
-Deleting a node or removing an image or paper leaves the files in `app/figure/` and `app/paper/`. Press **Ctrl Z** during the same editing session to undo the change.
+When you delete a node or board, or remove an image or paper, the local service checks all boards before deleting unused project files. See [Removing attachments](#removing-attachments) for recovery options.
 
 ### Choosing how much to show
 
@@ -80,7 +80,15 @@ Launch the app with **Start.cmd**, edit the title and wait for **Saved**. The ap
 
 When multiple nodes share a file, each title can have its own filename. Where possible, the app creates hard links to share disk space. Editing the underlying file affects all its hard links. Otherwise the app makes a separate copy. Reference nodes still share their source node's attachments.
 
-The local server uses a map in `index.html` to resolve earlier media URLs. Windows shortcuts outside the app do not use this map. Leave file renaming to the app. If a file is locked, close the program holding it and retry the save. Removing an attachment from a node only unlinks it. The source file you imported stays in place.
+The local server uses a map in `index.html` to resolve earlier media URLs. Windows shortcuts outside the app do not use this map. Leave file renaming to the app. If a file is locked, close the program holding it and retry the save.
+
+### Removing attachments
+
+Run **Start.cmd** to enable file management. After a removal, the next save deletes the imported file from `app/figure/` or `app/paper/` only when no node on any board still uses that path. With hard links, removing one filename leaves the other filenames usable. A message reports how many files were deleted or kept.
+
+Removing a manual link leaves its target alone. The service never deletes the original file you imported from outside the project. Importing a backup does not clean up unrelated files.
+
+Press **Ctrl Z** to restore the attachment and its file, or **Ctrl Y** to redo the removal. Undo is available during the current editing session. Use it before reloading, stopping the service or exceeding the undo history. The hidden `app/.canvas-undo/` folder holds files temporarily until the next save after their history expires or the service shuts down normally. A JSON export does not contain attachment data.
 
 ### Viewing and cropping images
 
