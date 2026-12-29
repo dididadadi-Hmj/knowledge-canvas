@@ -713,33 +713,39 @@ function pickImages(n,paper=false){
   input.click();
 }
 async function addMedia(files,n,pt=center()){
-  const b=current(),imgs=[],papers=[];
+  const b=current(),papers=[];
+  let imgs=[];
   try{
     if(local)throw Error('Open Start.cmd before adding images or papers.');
-    const list=Array.from(files);
+    const isPdf=file=>file.type==='application/pdf'||/\.pdf$/i.test(file.name);
+    const list=Array.from(files).filter(file=>isPdf(file)||/^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.type));
+    const first=list.find(isPdf)||list[0];
+    const title=(n&&content(n).title.trim())||first?.name.replace(/\.[^.]+$/,'').trim()||'';
     for(const file of list){
-      const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
-      if(!pdf&&!/^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.type))continue;
+      const pdf=isPdf(file);
       if(file.size>(pdf?95:24)*1024*1024)throw Error(pdf?'Each PDF must be 95 MB or smaller.':'Each image must be 24 MB or smaller.');
       const data=await new Promise((ok,no)=>{
         const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);
         r.readAsDataURL(pdf?file.slice(0,file.size,'application/pdf'):file);
       });
       if(!pdf){const img=new Image();img.src=data;await img.decode()}
-      const {path}=await api('media',{name:file.name,data});
-      if(pdf)papers.push({kind:'paper',path,name:file.name.replace(/\.pdf$/i,'')});
-      else imgs.push(path);
+      const {path}=await api('media',{name:file.name,title,data});
+      if(pdf)papers.push({kind:'paper',path,name:path.slice('paper/'.length,-4)});
+      else if(!imgs.includes(path))imgs.push(path);
     }
     if(!imgs.length&&!papers.length){toast('Choose an image or a PDF.');return}
     if(current()!==b||n&&node(n.id)!==n){toast('Files saved. The board changed, so the files were not linked to a node.');return}
     if(!n){
-      newNode(pt,'node',imgs,false);
-      n=node(selected);
-      if(!papers.length)return;
-      n.title=papers[0].name;
+      n=newNode(pt,'node',imgs,false);
+      n.title=title;
+      if(!papers.length){refresh();return}
     }else{
-      mark();
       const v=content(n);
+      imgs=imgs.filter(path=>!v.images.includes(path));
+      if(!imgs.length&&papers.every(p=>v.links.some(l=>l.kind==='paper'&&l.path===p.path))){
+        toast('These files are already attached.');return;
+      }
+      mark();
       if(imgs.length){
         rememberImageLayout(v);
         v.images.unshift(...imgs);

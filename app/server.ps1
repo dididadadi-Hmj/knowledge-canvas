@@ -141,33 +141,46 @@ function Save-CanvasMedia($Stream,$Data) {
     if ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint) {
         return Send-CanvasError $Stream 403 'Attachments must be stored in a real folder inside the project.'
     }
-    # Reuse byte-identical local files even if the upload has a different name.
+    # A title is plain text, not a path. Keep dots in titles such as "v1.2".
+    $clean = ($Data['name'] -split '[/\\]')[-1] -replace '[:*?"<>|\x00-\x1F]','_'
+    $stem = if ($Data['title'] -is [string]) { $Data['title'].Trim() } else { '' }
+    $stem = ($stem -replace '[\\/:*?"<>|\x00-\x1F]','_').TrimEnd(' ','.')
+    if (!$stem) { $stem = [IO.Path]::GetFileNameWithoutExtension($clean).Trim(' ','.') }
+    if (!$stem) { $stem = $folder }
+    if ($stem -match $reservedName) { $stem = "_$stem" }
+    if ($stem.Length -gt 96) {
+        $limit = if ([char]::IsHighSurrogate($stem[95])) { 95 } else { 96 }
+        $stem = $stem.Substring(0,$limit).TrimEnd(' ','.')
+        if (!$stem) { $stem = $folder }
+    }
+    $ext = [IO.Path]::GetExtension($clean).ToLowerInvariant()
+    if ($mediaTypes[$ext] -ne $mime) {
+        $ext = if ($isPdf) { '.pdf' } elseif ($mime -eq 'image/jpeg') { '.jpg' } else { '.' + $mime.Substring(6) }
+    }
+
+    # All image formats share a sequence. Only reuse files in this title's sequence.
+    $family = '^' + [regex]::Escape($stem) + '(?: \((?:[2-9]|[1-9][0-9]+)\))?$'
+    $taken = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $digest = [Security.Cryptography.SHA256]::Create()
     try {
-        $key = [BitConverter]::ToString($digest.ComputeHash($bytes))
-        foreach ($file in [IO.DirectoryInfo]::new($dir).EnumerateFiles()) {
-            if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        $key = $null
+        foreach ($file in [IO.DirectoryInfo]::new($dir).EnumerateFileSystemInfos()) {
+            $baseName = [IO.Path]::GetFileNameWithoutExtension($file.Name)
+            if ($baseName -notmatch $family -or !$mediaTypes.ContainsKey($file.Extension)) { continue }
+            [void]$taken.Add($baseName)
+            if ($file -isnot [IO.FileInfo] -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
                 $file.Length -ne $bytes.Length -or $mediaTypes[$file.Extension] -ne $mime -or
                 !(Test-CanvasMediaName $file.Name)) { continue }
+            if (!$key) { $key = [BitConverter]::ToString($digest.ComputeHash($bytes)) }
             $reader = $file.OpenRead()
             try { $same = [BitConverter]::ToString($digest.ComputeHash($reader)) -ceq $key }
             finally { $reader.Dispose() }
             if ($same) { return Send-CanvasJson $Stream @{ok=$true;path="$folder/$($file.Name)"} }
         }
     } finally { $digest.Dispose() }
-    $clean = ($Data['name'] -split '[/\\]')[-1] -replace '[:*?"<>|\x00-\x1F]','_'
-    $stem = [IO.Path]::GetFileNameWithoutExtension($clean).Trim(' ','.')
-    if (!$stem) { $stem = $folder }
-    if ($stem -match $reservedName) { $stem = "_$stem" }
-    if ($stem.Length -gt 96) { $stem = $stem.Substring(0,96) -replace '\p{Cs}\z','' }
-    $ext = [IO.Path]::GetExtension($clean).ToLowerInvariant()
-    if ($mediaTypes[$ext] -ne $mime) {
-        $ext = if ($isPdf) { '.pdf' } elseif ($mime -eq 'image/jpeg') { '.jpg' } else { '.' + $mime.Substring(6) }
-    }
-    $leaf = "$stem$ext"
-    for ($i=2; [IO.File]::Exists([IO.Path]::Combine($dir,$leaf)) -or [IO.Directory]::Exists([IO.Path]::Combine($dir,$leaf)); $i++) {
-        $leaf = "$stem ($i)$ext"
-    }
+    $candidate = $stem
+    for ($i=2; $taken.Contains($candidate); $i++) { $candidate = "$stem ($i)" }
+    $leaf = "$candidate$ext"
     if (!(Test-CanvasMediaName $leaf)) { return Send-CanvasError $Stream 400 'Rename the file and try again.' }
     $dest = [IO.Path]::Combine($dir,$leaf)
     $writer = [IO.File]::Open($dest,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
