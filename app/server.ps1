@@ -94,6 +94,58 @@ function Test-CanvasMediaContent([byte[]]$Bytes,[string]$Mime) {
     return $false
 }
 
+function Get-CanvasStem([string]$Title,[string]$Fallback='') {
+    $stem = ($Title.Trim() -replace '[\\/:*?"<>|\x00-\x1F]','_').TrimEnd(' ','.')
+    if (!$stem) { $stem = $Fallback }
+    if ($stem -match $reservedName) { $stem = "_$stem" }
+    if ($stem.Length -gt 96) {
+        $limit = if ([char]::IsHighSurrogate($stem[95])) { 95 } else { 96 }
+        $stem = $stem.Substring(0,$limit).TrimEnd(' ','.')
+    }
+    return $stem
+}
+
+function Get-CanvasFamily([string]$Stem) {
+    return '^' + [regex]::Escape($Stem) + '(?: \((?:[2-9]|[1-9][0-9]+)\))?\z'
+}
+
+function Test-CanvasRelative([string]$Path) {
+    if ($Path -cnotmatch '^(figure|paper)/([^/]+)\z') { return $false }
+    $folder = $Matches[1]
+    $leaf = $Matches[2]
+    return ((Test-CanvasMediaName $leaf) -and
+        (($folder -eq 'paper') -eq ([IO.Path]::GetExtension($leaf) -eq '.pdf')))
+}
+
+# Only the saved HTML can supply aliases. Never accept redirect destinations from a client.
+function Get-CanvasAliases($Saved) {
+    $aliases = @{}
+    if ($Saved -and $Saved['mediaAliases'] -is [Collections.IDictionary]) {
+        foreach ($entry in $Saved['mediaAliases'].GetEnumerator()) {
+            if ((Test-CanvasRelative $entry.Key) -and (Test-CanvasRelative $entry.Value) -and
+                $entry.Key.Split('/')[0] -eq $entry.Value.Split('/')[0] -and
+                [IO.Path]::GetExtension($entry.Key) -eq [IO.Path]::GetExtension($entry.Value)) {
+                $aliases[$entry.Key] = $entry.Value
+            }
+        }
+    }
+    return $aliases
+}
+
+function Read-CanvasAliases {
+    if (![IO.File]::Exists($indexPath)) { return @{} }
+    $html = [IO.File]::ReadAllText($indexPath,$utf8)
+    $marker = '<script id="graph-data" type="application/json">'
+    $start = $html.IndexOf($marker,[StringComparison]::Ordinal)
+    if ($start -lt 0) { return @{} }
+    $start += $marker.Length
+    $end = $html.IndexOf('</script>',$start,[StringComparison]::OrdinalIgnoreCase)
+    if ($end -lt $start) { return @{} }
+    $raw = $html.Substring($start,$end-$start)
+    if (!$raw.Contains('"mediaAliases"')) { return @{} }
+    return Get-CanvasAliases ($jsonParser.DeserializeObject($raw))
+}
+
 function Send-CanvasMedia($Stream,[string]$Folder,[string]$EncodedName) {
     # Decode only the filename, then reject separators, device names and links.
     $leaf = [Uri]::UnescapeDataString($EncodedName)
@@ -104,6 +156,10 @@ function Send-CanvasMedia($Stream,[string]$Folder,[string]$EncodedName) {
     }
     $dir = [IO.Path]::Combine($PSScriptRoot,$Folder)
     $path = [IO.Path]::Combine($dir,$leaf)
+    if (![IO.File]::Exists($path)) {
+        $redirect = (Read-CanvasAliases)["$Folder/$leaf"]
+        if ($redirect) { $path = [IO.Path]::Combine($PSScriptRoot,$redirect) }
+    }
     if (![IO.Directory]::Exists($dir) -or
         ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint) -or
         ![IO.File]::Exists($path) -or
@@ -143,24 +199,19 @@ function Save-CanvasMedia($Stream,$Data) {
     }
     # A title is plain text, not a path. Keep dots in titles such as "v1.2".
     $clean = ($Data['name'] -split '[/\\]')[-1] -replace '[:*?"<>|\x00-\x1F]','_'
-    $stem = if ($Data['title'] -is [string]) { $Data['title'].Trim() } else { '' }
-    $stem = ($stem -replace '[\\/:*?"<>|\x00-\x1F]','_').TrimEnd(' ','.')
-    if (!$stem) { $stem = [IO.Path]::GetFileNameWithoutExtension($clean).Trim(' ','.') }
+    $stem = Get-CanvasStem $Data['title'] ([IO.Path]::GetFileNameWithoutExtension($clean).Trim(' ','.'))
     if (!$stem) { $stem = $folder }
-    if ($stem -match $reservedName) { $stem = "_$stem" }
-    if ($stem.Length -gt 96) {
-        $limit = if ([char]::IsHighSurrogate($stem[95])) { 95 } else { 96 }
-        $stem = $stem.Substring(0,$limit).TrimEnd(' ','.')
-        if (!$stem) { $stem = $folder }
-    }
     $ext = [IO.Path]::GetExtension($clean).ToLowerInvariant()
     if ($mediaTypes[$ext] -ne $mime) {
         $ext = if ($isPdf) { '.pdf' } elseif ($mime -eq 'image/jpeg') { '.jpg' } else { '.' + $mime.Substring(6) }
     }
 
     # All image formats share a sequence. Only reuse files in this title's sequence.
-    $family = '^' + [regex]::Escape($stem) + '(?: \((?:[2-9]|[1-9][0-9]+)\))?$'
+    $family = Get-CanvasFamily $stem
     $taken = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($alias in (Read-CanvasAliases).Keys) {
+        if ($alias.StartsWith("$folder/")) { [void]$taken.Add([IO.Path]::GetFileNameWithoutExtension($alias)) }
+    }
     $digest = [Security.Cryptography.SHA256]::Create()
     try {
         $key = $null
@@ -189,6 +240,172 @@ function Save-CanvasMedia($Stream,$Data) {
     Send-CanvasJson $Stream @{ok=$true;path="$folder/$leaf"}
 }
 
+# Plan changes across all boards before touching a file. References share their source node.
+function Get-CanvasMediaPlan($Graph,$Saved) {
+    $aliases = Get-CanvasAliases $Saved
+    $changes = [Collections.ArrayList]::new()
+    $operations = [Collections.ArrayList]::new()
+    $plan = @{changes=$changes;operations=$operations;aliases=$aliases}
+    $pending = [Collections.ArrayList]::new()
+    $keep = @{}
+    $pinned = @{}
+    foreach ($board in $Graph['boards']) {
+        foreach ($node in $board['nodes']) {
+            if ($node['ref']) { continue }
+            $stem = Get-CanvasStem $node['title']
+            $family = Get-CanvasFamily $stem
+            $items = [Collections.ArrayList]::new()
+            for ($i=0; $i -lt $node['images'].Length; $i++) {
+                $path = $node['images'][$i]
+                if ($path -is [string] -and $path.StartsWith('figure/')) {
+                    [void]$items.Add(@{from=$path;index=$i})
+                }
+            }
+            foreach ($link in $node['links']) {
+                if ($link['kind'] -eq 'file') {
+                    $pinned[([string]$link['path']).Replace('/','\')] = $true
+                } elseif ($link['kind'] -eq 'paper' -and $link['path'] -like 'paper/*') {
+                    [void]$items.Add(@{from=$link['path'];link=$link})
+                }
+            }
+            foreach ($item in $items) {
+                $from = $item.from
+                if (!(Test-CanvasRelative $from)) { continue }
+                $src = if ($aliases.ContainsKey($from)) { $aliases[$from] } else { $from }
+                $name = [IO.Path]::GetFileNameWithoutExtension($src)
+                $fixed = !$stem -or ($item.link -and $item.link['manualPath'])
+                if ($fixed -or $name -cmatch $family) {
+                    $keep[$src] = $true
+                    if ($src -ceq $from -or $fixed) { continue }
+                }
+                $item.node = $node
+                $item.src = $src
+                $item.stem = $stem
+                $item.order = $pending.Count
+                $item.rank = if ($name -match ' \(([0-9]{1,8})\)$') { [int]$Matches[1] } else { 1 }
+                [void]$pending.Add($item)
+            }
+        }
+    }
+    if (!$pending.Count) { return $plan }
+
+    # A newly linked path may belong to another program. Only move files already
+    # managed by this canvas; otherwise give the node a separate link or copy.
+    $managed = @{}
+    if ($Saved) {
+        foreach ($board in $Saved['boards']) {
+            foreach ($node in $board['nodes']) {
+                foreach ($path in $node['images']) {
+                    if ($path -is [string] -and $path.StartsWith('figure/')) { $managed[$path] = $true }
+                }
+                foreach ($link in $node['links']) {
+                    if ($link['kind'] -eq 'paper' -and !$link['manualPath']) { $managed[$link['path']] = $true }
+                }
+            }
+        }
+    }
+    $files = @{}
+    $taken = @{}
+    foreach ($folder in @('figure','paper')) {
+        $dir = [IO.Path]::Combine($PSScriptRoot,$folder)
+        if (![IO.Directory]::Exists($dir) -or ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)) { continue }
+        foreach ($file in [IO.DirectoryInfo]::new($dir).EnumerateFileSystemInfos()) {
+            if (!$mediaTypes.ContainsKey($file.Extension)) { continue }
+            $path = "$folder/$($file.Name)"
+            $taken["$folder/$([IO.Path]::GetFileNameWithoutExtension($file.Name))"] = $path
+            if ($file -is [IO.FileInfo] -and !($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                $files[$path] = $file.FullName
+                if ($pinned.ContainsKey($file.FullName)) { $keep[$path] = $true }
+            }
+        }
+    }
+    $reserved = @{}
+    foreach ($key in $aliases.Keys) { $reserved[$key.Substring(0,$key.LastIndexOf('.'))] = $aliases[$key] }
+    $assigned = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    $moved = @{}
+    # Newer covers are displayed first. Sort old suffixes so (2) stays (2) on rename.
+    foreach ($item in ($pending | Sort-Object { $_.rank },{ $_.order })) {
+        $src = $item.src
+        if (!$files.ContainsKey($src)) { continue }
+        $folder = $src.Split('/')[0]
+        $ext = [IO.Path]::GetExtension($src)
+        $base = "$folder/$($item.stem)"
+        $group = "$src|$base"
+        if ($assigned.ContainsKey($group)) {
+            $to = $assigned[$group]
+        } elseif ([IO.Path]::GetFileNameWithoutExtension($src) -cmatch (Get-CanvasFamily $item.stem)) {
+            $to = $src
+        } else {
+            $move = $managed[$src] -and !$keep[$src] -and !$moved[$src]
+            $target = $base
+            for ($i=2; ($taken[$target] -and !($move -and $taken[$target] -eq $src -and "$target$ext" -eq $src)) -or
+                ($reserved[$target] -and $reserved[$target] -ne $src); $i++) {
+                $target = "$base ($i)"
+            }
+            $to = "$target$ext"
+            if (!(Test-CanvasRelative $to)) { throw 'Invalid media destination.' }
+            $taken[$target] = $to
+            $assigned[$group] = $to
+            [void]$operations.Add(@{source=$files[$src];dest=[IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,$to));move=$move})
+            if ($move) { $moved[$src] = $to }
+            $aliases.Remove($to)
+        }
+        if ($to -ceq $item.from) { continue }
+        if ($item.link) {
+            $label = $item.link['name']
+            if (!$label -or $label -ceq [IO.Path]::GetFileName($item.from) -or
+                $label -ceq [IO.Path]::GetFileNameWithoutExtension($item.from)) {
+                $item.link['name'] = [IO.Path]::GetFileNameWithoutExtension($to)
+            }
+            $item.link['path'] = $to
+        } else {
+            $item.node['images'][$item.index] = $to
+        }
+        [void]$changes.Add(@{id=$item.node['id'];from=$item.from;to=$to})
+    }
+    # Flatten redirects so a link from an older open tab survives several title changes.
+    foreach ($key in @($aliases.Keys)) {
+        if ($moved[$aliases[$key]]) { $aliases[$key] = $moved[$aliases[$key]] }
+    }
+    foreach ($key in $moved.Keys) {
+        if ($key -ne $moved[$key]) { $aliases[$key] = $moved[$key] }
+    }
+    return $plan
+}
+
+function Write-CanvasTransaction($Plan,[string]$TempFile) {
+    $done = [Collections.ArrayList]::new()
+    try {
+        # Create shared names first, while all the original files are still in place.
+        foreach ($op in $Plan.operations) {
+            if ($op.move) { continue }
+            $linked = $false
+            if ($op.source -notmatch '[\[\]]' -and $op.dest -notmatch '[\[\]]') {
+                try {
+                    [void](New-Item -ItemType HardLink -Path $op.dest -Target $op.source -ErrorAction Stop)
+                    $linked = $true
+                } catch { $linked = $false }
+            }
+            if (!$linked) { [IO.File]::Copy($op.source,$op.dest,$false) }
+            [void]$done.Add($op)
+        }
+        foreach ($op in $Plan.operations) {
+            if (!$op.move) { continue }
+            [IO.File]::Move($op.source,$op.dest)
+            [void]$done.Add($op)
+        }
+        [IO.File]::Replace($TempFile,$indexPath,[Management.Automation.Language.NullString]::Value)
+    } catch {
+        # Undo only completed operations. No existing destination is ever overwritten.
+        for ($i=$done.Count-1; $i -ge 0; $i--) {
+            $op = $done[$i]
+            if ($op.move) { [IO.File]::Move($op.dest,$op.source) }
+            else { [IO.File]::Delete($op.dest) }
+        }
+        throw
+    }
+}
+
 function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
     if ($Graph -isnot [Collections.IDictionary] -or $Graph['version'] -ne 1 -or
         $Graph['revision'] -isnot [int] -or $Graph['revision'] -lt 1 -or
@@ -206,6 +423,7 @@ function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
     }
     $previous = $html.Substring($begin,$end-$begin).Trim()
     $revision = 0
+    $saved = $null
     if ($previous -cne 'null') {
         $saved = $jsonParser.DeserializeObject($previous)
         if ($saved -isnot [Collections.IDictionary] -or $saved['revision'] -isnot [int]) {
@@ -215,6 +433,13 @@ function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
     }
     if ($Graph['revision'] -ne ($revision+1)) {
         return Send-CanvasError $Stream 409 'Another tab saved changes. Export your current edits, then reload this page.'
+    }
+    $plan = Get-CanvasMediaPlan $Graph $saved
+    $hadAliases = $Graph.ContainsKey('mediaAliases')
+    if ($hadAliases) { [void]$Graph.Remove('mediaAliases') }
+    if ($plan.aliases.Count) { $Graph['mediaAliases'] = $plan.aliases }
+    if ($plan.changes.Count -or $hadAliases -or $plan.aliases.Count) {
+        $RawJson = $jsonParser.Serialize($Graph)
     }
     # Escaped literals cannot terminate a script element, even with HTML in a note.
     $safe = $RawJson.Replace('&','\u0026').Replace('<','\u003c').Replace('>','\u003e')
@@ -231,12 +456,12 @@ function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
             }
             $writer.Flush($true)
         } finally { $writer.Dispose() }
-        [IO.File]::Replace($tmp,$indexPath,[Management.Automation.Language.NullString]::Value)
+        Write-CanvasTransaction $plan $tmp
     } finally {
         # Only a failed transaction can leave its own newly-created temporary file here.
         if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) }
     }
-    Send-CanvasJson $Stream @{ok=$true;revision=$Graph['revision']}
+    Send-CanvasJson $Stream @{ok=$true;revision=$Graph['revision'];mediaChanges=$plan.changes.ToArray()}
 }
 
 function Select-CanvasAttachment($Stream,[string]$Kind) {

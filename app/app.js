@@ -95,6 +95,7 @@ async function save(){
     else {
       const res=await api('save',{...graph,revision:revision+1});
       graph.revision=revision=res.revision;
+      if(res.mediaChanges?.length)applyMediaChanges(res.mediaChanges);
     }
   } catch(e) {
     fail=local?'Browser storage is full. Export a backup.':e.message;
@@ -374,6 +375,31 @@ const isFigure=s=>/^figure\/[^\\/:*?"<>|\x00-\x1f]+\.(png|jpe?g|webp|gif|bmp)$/i
 const isPaper=s=>/^paper\/[^\\/:*?"<>|\x00-\x1f]+\.pdf$/i.test(s);
 const safeImage=s=>isFigure(s)||/^data:image\/(png|jpe?g|webp|gif|bmp);base64,[a-zA-Z\d+/=]+$/i.test(s);
 const mediaURL=path=>path.split('/').map(encodeURIComponent).join('/');
+function applyMediaChanges(changes){
+  // A save can finish after a move, an undo, or another edit. Match the owner
+  // and the old path together so a shared file can acquire several names.
+  const paths=new Map(),updated=new Map();
+  for(const {id,from,to} of changes){
+    if(!paths.has(id))paths.set(id,new Map());
+    paths.get(id).set(from,to);
+  }
+  for(const state of [graph,...undoStack,...redoStack]){
+    for(const b of state.boards)for(const v of b.nodes){
+      const map=paths.get(v.id);
+      if(!map||v.ref)continue;
+      v.images=v.images.map(path=>map.get(path)??path);
+      for(const l of v.links){
+        if(l.kind!=='paper'||l.manualPath||!map.has(l.path))continue;
+        const file=l.path.slice('paper/'.length);
+        l.path=map.get(l.path);
+        if(!l.name||l.name===file||l.name===file.slice(0,-4))l.name=l.path.slice('paper/'.length,-4);
+      }
+      if(state===graph)updated.set(v.id,v);
+    }
+  }
+  if(current().nodes.some(n=>updated.has(n.ref||n.id)))render();
+  syncMediaEditor(updated);
+}
 function pictures(n){
   const images=(n.images||[]).map(path=>isFigure(path)?mediaURL(path):path);
   if(n.art)images.push(graphArt(n.art));

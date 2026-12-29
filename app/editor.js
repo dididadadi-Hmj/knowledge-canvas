@@ -334,6 +334,37 @@ function sizeImage(n,i,width){
   input.value=width||n.w-24;
   input.nextElementSibling.textContent=width?width+' px':'Auto';
 }
+// Keep the title selection, scroll position and any unfinished link edits.
+function syncMediaEditor(updated){
+  const n=activePanel?.type==='node'&&node(activePanel.id);
+  const v=n&&updated.get(n.ref||n.id);
+  if(v){
+    for(const el of editor.querySelectorAll('.thumbs [data-view]')){
+      const path=v.images[+el.dataset.view];
+      if(isFigure(path))(el.matches('img')?el:el.querySelector('img')).src=mediaURL(path);
+    }
+    for(const button of editor.querySelectorAll('.link-row .link-pill')){
+      const l=v.links[+button.dataset.cmd.split(':')[1]];
+      if(l?.kind!=='paper')continue;
+      button.title=l.path;
+      button.querySelector('span').textContent=l.name||l.path;
+    }
+  }
+  if(!modal.open)return;
+  const form=modal.querySelector('#link-form'),img=modal.querySelector('.photo-surface img');
+  if(img){
+    const path=updated.get(img.dataset.owner)?.images[+img.dataset.index];
+    if(isFigure(path))img.src=mediaURL(path);
+  }
+  if(form?.dataset.owner){
+    const l=updated.get(form.dataset.owner)?.links[+form.dataset.index];
+    const path=form.querySelector('[data-field=path]'),name=form.querySelector('[data-field=name]');
+    if(!l||path.value!==path.defaultValue||path.value===l.path)return;
+    path.value=path.defaultValue=l.path;
+    if(name.value===name.defaultValue)name.value=l.name||'';
+    name.defaultValue=l.name||'';
+  }
+}
 function editNode(id,focus=false){
   const n=node(id);if(!n)return;
   selectionInfo=null;pendingTextEdit=null;
@@ -552,6 +583,7 @@ function viewImage(n,i){
     '</div><div class="photo-info"><span></span><output></output></div></div>',()=>{
     const panel=modal.querySelector('.photo-workspace'),find=s=>panel.querySelector(s);
     const stage=find('.photo-stage'),surface=find('.photo-surface'),img=find('img'),frame=find('.photo-selection');
+    img.dataset.owner=n.id;img.dataset.index=i;
     const ratio=find('select'),zoom=find('.photo-zoom'),hint=find('.photo-info span'),size=find('.photo-info output');
     let full,view,crop,gesture,scale=1,left=0,top=0;
     // Coordinates are in original image pixels until the crop is committed.
@@ -680,6 +712,7 @@ function linkForm(n,kind,index=-1){
     '<form id="link-form">'+field('Display name','name',l?.name,0,'Optional')+field(web?'URL':paper?'Relative PDF path':'Local path','path',l?.path,0,web?'https://':paper?'paper/filename.pdf':'Full path or paper/filename.pdf')+
     '<div class="link-error"></div><div class="dialog-actions">'+(web||paper?'':button('folder','Browse…','pick','outline'))+'<button class="primary">Save link</button></div></form>',()=>{
       const name=$('#modal [data-field=name]'),path=$('#modal [data-field=path]'),error=$('.link-error');
+      if(paper&&l){path.form.dataset.owner=v.id;path.form.dataset.index=index}
       path.focus();
       if(!web&&!paper)$('#modal [data-cmd=pick]').onclick=async e=>{
         const b=e.currentTarget;b.disabled=true;error.textContent='Choose an item in the system dialog.';
@@ -700,7 +733,9 @@ function linkForm(n,kind,index=-1){
           if(!/^[a-z]:[\\/]/i.test(val)){error.textContent='Enter a full local path or paper/filename.pdf';return}
           fallback=val.split(/[\\/]/).filter(Boolean).pop();
         }
-        mark();v.links[index<0?v.links.length:index]={kind,path:val,name:name.value.trim()||fallback};
+        const link={kind,path:val,name:name.value.trim()||fallback};
+        if(kind==='paper'&&(!l||l.manualPath||val!==l.path))link.manualPath=true;
+        mark();v.links[index<0?v.links.length:index]=link;
         modal.close();refresh();editNode(n.id);
       };
     });
@@ -720,7 +755,7 @@ async function addMedia(files,n,pt=center()){
     const isPdf=file=>file.type==='application/pdf'||/\.pdf$/i.test(file.name);
     const list=Array.from(files).filter(file=>isPdf(file)||/^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.type));
     const first=list.find(isPdf)||list[0];
-    const title=(n&&content(n).title.trim())||first?.name.replace(/\.[^.]+$/,'').trim()||'';
+    const title=(n&&content(n).title?.trim())||first?.name.replace(/\.[^.]+$/,'').trim()||'';
     for(const file of list){
       const pdf=isPdf(file);
       if(file.size>(pdf?95:24)*1024*1024)throw Error(pdf?'Each PDF must be 95 MB or smaller.':'Each image must be 24 MB or smaller.');
@@ -796,7 +831,8 @@ function search(ref=false){
 }
 function exportData(){
   const link=document.createElement('a');
-  link.href=URL.createObjectURL(new Blob([JSON.stringify(graph,null,2)],{type:'application/json'}));
+  const {mediaAliases,...backup}=graph;
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
   link.download='Knowledge-Canvas-'+new Date().toISOString().slice(0,10)+'.json';link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),4000);
 }
