@@ -66,19 +66,19 @@ function toast(msg,delay=2700){
   toastTimer=setTimeout(()=>$('#toast').hidden=true,delay);
 }
 async function api(route,body) {
-  if(local) throw Error('请双击「启动知识画布.cmd」使用本地文件功能');
+  if(local) throw Error('Double-click Start.cmd to use local files.');
   let res;
   try {res=await fetch('/api/'+route,{method:'POST',headers:{'X-Canvas':'1','Content-Type':'application/json'},body:JSON.stringify(body)});}
-  catch{throw Error('本地服务未连接，请重新启动知识画布后点击重试')}
+  catch{throw Error('The local service is offline. Run Start.cmd again, then retry.')}
   const out=await res.json();
-  if (!res.ok || !out.ok) throw Error(out.error||'操作失败');
+  if (!res.ok || !out.ok) throw Error(out.error||'The operation failed.');
   return out;
 }
 function status(){
   const el=$('#status');
   el.classList.toggle('error',!!fail);
-  el.title=fail|| (local?'仅保存在当前浏览器，请从启动器打开以写回 HTML':'已关联 index.html · 点击立即保存 (Ctrl S)');
-  el.innerHTML=ico(fail?'alert':'saved',19)+'<span>'+(fail?'保存失败 · 重试':writing?'保存中':dirty?'待保存':local?'浏览器暂存':'已保存')+'</span>';
+  el.title=fail|| (local?'Saved in this browser only. Run Start.cmd to save to HTML.':'Linked to index.html · Save now (Ctrl S)');
+  el.innerHTML=ico(fail?'alert':'saved',19)+'<span>'+(fail?'Save failed · Retry':writing?'Saving…':dirty?'Unsaved':local?'Browser only':'Saved')+'</span>';
   $('[data-act=undo]').disabled=!undoStack.length;
   $('[data-act=redo]').disabled=!redoStack.length;
 }
@@ -97,7 +97,7 @@ async function save(){
       graph.revision=revision=res.revision;
     }
   } catch(e) {
-    fail=local?'浏览器暂存空间不足，请导出备份':e.message;
+    fail=local?'Browser storage is full. Export a backup.':e.message;
     dirty=true;toast(fail,5500);
   } finally {
     writing=false;status();
@@ -127,13 +127,13 @@ function historyStep(restore,other){
   };
   if(same)transitionLayout(apply);else apply();
 }
-const tools=[['pointer','选择','V'],['hand','平移','H'],null,['node','添加节点','N'],['line','自由连线','L'],['text','添加文字','T'],['image','插入图片','I'],['note','便签','B']];
+const tools=[['pointer','Select','V'],['hand','Pan','H'],null,['node','Add node','N'],['line','Connect nodes','L'],['text','Add text','T'],['image','Insert image','I'],['note','Sticky note','B']];
 $('#tools').innerHTML=tools.map(t=>t?'<button data-tool="'+t[0]+'" title="'+t[1]+'  '+t[2]+'" aria-label="'+t[1]+'">'+ico(t[0],20)+'</button>':'<b></b>').join('');
 function switchTool(t){
   hideModeBar();
   tool=t;sourceId='';stage.dataset.tool=t;
   $$('[data-tool]').forEach(el=>el.classList.toggle('on',t===el.dataset.tool));
-  hint(({line:'点击起点，再点击终点 · Esc 退出',node:'点击画布放置节点',text:'点击画布添加文字',note:'点击画布放置便签'})[t]);
+  hint(({line:'Click the start node, then the end node · Esc to exit',node:'Click the canvas to place a node',text:'Click the canvas to add text',note:'Click the canvas to place a sticky note'})[t]);
   if(cam)highlight();
 }
 function hint(msg){$('#hint').hidden=!msg;$('#hint').textContent=msg||''}
@@ -176,10 +176,10 @@ function renderNav(){
     const active=id===current().id,name=esc(b.title),has=children.length>0;
     const expanded=has?(' aria-expanded="'+open+'"'):'';
     return '<li><div class="row'+(active?' chosen':path.includes(id)?' ancestor':'')+'" data-tree-id="'+id+'" draggable="true">'+
-      (has?'<button class="fold" data-fold="'+id+'" title="'+(open?'折叠':'展开')+name+'"'+expanded+'>'+ico(open?'down':'right',14)+'</button>':'<i class="leaf"></i>')+
+      (has?'<button class="fold" data-fold="'+id+'" title="'+(open?'Collapse ':'Expand ')+name+'"'+expanded+'>'+ico(open?'down':'right',14)+'</button>':'<i class="leaf"></i>')+
       '<button class="board-name" data-go="'+id+'" title="'+name+'"'+(active?' aria-current="page"':'')+'>'+ico(tree.parents.get(id)?'layers':'board',16)+'<span>'+name+'</span></button>'+
-      '<span class="tree-tools"><button data-sub="'+id+'" title="在「'+name+'」下新建子画布">'+ico('plus',15)+'</button>'+
-      '<button data-organize="'+id+'" title="管理「'+name+'」">'+ico('more',15)+'</button></span></div>'+
+      '<span class="tree-tools"><button data-sub="'+id+'" title="Add a child board to '+name+'">'+ico('plus',15)+'</button>'+
+      '<button data-organize="'+id+'" title="Manage '+name+'">'+ico('more',15)+'</button></span></div>'+
       (open&&has?'<ul>'+children.map(item).join('')+'</ul>':'')+'</li>';
   };
   $('#tree').innerHTML='<ul>'+tree.groups.get(null).map(item).join('')+'</ul>';
@@ -187,14 +187,14 @@ function renderNav(){
   const parents=graph.boards.filter(b=>tree.groups.get(b.id).length);
   const fold=parents.some(b=>!b.folded);
   toggle.hidden=!parents.length;
-  toggle.title=fold?'全部折叠':'全部展开';
+  toggle.title=fold?'Collapse all':'Expand all';
   toggle.innerHTML='<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="'+(fold?'M5 3l5 5 5-5M5 17l5-5 5 5':'M5 8l5-5 5 5M5 12l5 5 5-5')+'"/></svg>';
   $('#stars').innerHTML=graph.boards.flatMap(b=>b.nodes.filter(n=>n.star).map(n=>
-    '<button data-locate="'+n.id+'" title="'+esc(content(n).title)+'">'+ico('star',16)+'<span>'+esc(content(n).title||'未命名节点')+'</span></button>')).join('')||'<p>用节点菜单添加收藏</p>';
-  $('#crumbs').innerHTML='<button data-act="switch" title="切换画布">'+ico('layers',19)+'<span>我的画布</span></button>'+path.map((id,i)=>
-    ico('right',14)+'<button class="'+(i===path.length-1?'cur':'')+'" data-go="'+id+'" title="'+esc(board(id).title)+'">'+esc(board(id).title)+'</button>').join('')+'<button data-act="boardMenu" title="画布操作">'+ico('down',14)+'</button>';
+    '<button data-locate="'+n.id+'" title="'+esc(content(n).title)+'">'+ico('star',16)+'<span>'+esc(content(n).title||'Untitled node')+'</span></button>')).join('')||'<p>Star a node from its menu.</p>';
+  $('#crumbs').innerHTML='<button data-act="switch" title="Switch boards">'+ico('layers',19)+'<span>My boards</span></button>'+path.map((id,i)=>
+    ico('right',14)+'<button class="'+(i===path.length-1?'cur':'')+'" data-go="'+id+'" title="'+esc(board(id).title)+'">'+esc(board(id).title)+'</button>').join('')+'<button data-act="boardMenu" title="Board options">'+ico('down',14)+'</button>';
   $('#crumbs').scrollLeft=$('#crumbs').scrollWidth;
-  document.title=current().title+' · 知识画布';
+  document.title=current().title+' · Knowledge Canvas';
 }
 function enter(id,persist=true,keepView=false){
   finishMotion();
@@ -356,7 +356,7 @@ function renderEdges(keepTools=false){
     const first=['start','both'].includes(e.arrow),last=['end','both'].includes(e.arrow);
     lines+='<g data-edge="'+e.id+'" fill="none" stroke="'+color+'" class="'+(lineId===e.id?'chosen':'')+'"><path class="hit"/><path class="stroke" stroke-width="'+e.width+'" '+(e.dash?'stroke-dasharray="7 5"':'')+' marker-start="'+(first?marker:'none')+'" marker-end="'+(last?marker:'none')+'"/>'+
       (first?'':'<circle r="4.5" stroke="white" stroke-width="1" fill="'+color+'"/>')+'</g>';
-    if(e.label||e.id===lineId)labels+='<button data-edge="'+e.id+'" class="line-label '+(lineId===e.id?'chosen':'')+'" style="--c:'+color+'">'+esc(e.label||'编辑连线')+'</button>';
+    if(e.label||e.id===lineId)labels+='<button data-edge="'+e.id+'" class="line-label '+(lineId===e.id?'chosen':'')+'" style="--c:'+color+'">'+esc(e.label||'Edit connection')+'</button>';
   }
   wires.innerHTML=lines+'<path id="ghost" fill="none" stroke="#7163eb" stroke-width="2.5" stroke-dasharray="6 4"/>';
   $('#labels').innerHTML=labels;
@@ -387,7 +387,7 @@ function photoHTML(v,src,i,thumbnail=false){
   const view=v.imageViews?.[i],width=thumbnail?0:v.imageWidths?.[i];
   const attr=(thumbnail?'data-view':'data-photo')+'="'+i+'"'+(width?' data-width="'+Number(width)+'"':'');
   const css=width?'width:'+Number(width)+'px;':'';
-  const alt=esc(v.title||'图片'),title='点击放大或裁剪';
+  const alt=esc(v.title||'Image'),title='Click to zoom or crop';
   if(!validCrop(view))return '<img class="'+(thumbnail?'thumb-image':'cover')+'" src="'+esc(src)+'" '+attr+' style="'+css+'" draggable="false" alt="'+alt+'" title="'+title+'">';
   const {x,y,w,h,ratio}=view;
   return '<div class="photo-crop '+(thumbnail?'thumb-image':'cover')+'" '+attr+' style="'+css+'aspect-ratio:'+ratio+'" title="'+title+'">'+
@@ -396,7 +396,7 @@ function photoHTML(v,src,i,thumbnail=false){
 function resourceIcon(l){return l.kind==='paper'?'<b class="pdf-label">PDF</b>':ico(l.kind==='web'?'link':l.kind,15)}
 function paperLink(l,short=''){
   const name=esc(l.name||l.path);
-  return '<a class="'+(short?'quick-pdf':'link-pill paper-link')+'" href="'+esc(mediaURL(l.path))+'" target="_blank" rel="noopener" title="打开本地论文 · '+name+'" aria-label="打开本地论文 '+name+'">'+(short?esc(short):resourceIcon(l)+name)+'</a>';
+  return '<a class="'+(short?'quick-pdf':'link-pill paper-link')+'" href="'+esc(mediaURL(l.path))+'" target="_blank" rel="noopener" title="Open local paper · '+name+'" aria-label="Open local paper '+name+'">'+(short?esc(short):resourceIcon(l)+name)+'</a>';
 }
 // Deliberately small, offline math subset. Only generated tags enter the DOM.
 function formula(src) {
@@ -474,15 +474,15 @@ function cardHTML(n){
     (parts.title?'<div class="node-head">'+head+'<strong>'+renderText(n,'title')+'</strong>'+
     (v.tag?'<span class="tag">'+esc(v.tag)+'</span>':'')+'</div>':'')+
     (parts.summary&&v.summary?'<div class="summary">'+renderText(n,'summary')+'</div>':'')+extra+
-    (openChild&&!tiny?'<button class="child" data-go="'+openChild+'" title="进入子画布">'+ico('layers',15)+'子画布'+ico('open',13)+'</button>':'')+
-    '</div><button class="node-more" data-more="'+n.id+'" title="节点菜单">'+ico('more',16)+'</button>'+
+    (openChild&&!tiny?'<button class="child" data-go="'+openChild+'" title="Open child board">'+ico('layers',15)+'Child board'+ico('open',13)+'</button>':'')+
+    '</div><button class="node-more" data-more="'+n.id+'" title="Node menu">'+ico('more',16)+'</button>'+
     (quick>=0&&!full?'<button class="quick-link" data-resource="'+quick+'" title="'+esc(links[quick].name||links[quick].path)+'">'+resourceIcon(links[quick])+'</button>':'')+
     (!media&&papers.length?'<div class="quick-papers" style="right:'+(quick>=0?57:29)+'px">'+papers.slice(0,2).map((l,i)=>paperLink(l,papers.length===1?'PDF':'PDF '+(i+1))).join('')+'</div>':'')+
-    (tiny&&openChild?'<button class="child-icon" data-go="'+openChild+'" title="进入子画布">'+ico('layers',16)+'</button>':'')+
+    (tiny&&openChild?'<button class="child-icon" data-go="'+openChild+'" title="Open child board">'+ico('layers',16)+'</button>':'')+
     (n.locked?'<span class="locked">'+ico('lock',13)+'</span>':'')+
-    (n.ref?'<span class="ref" title="共享内容">'+ico('link',14)+'</span>':'')+
-    Object.keys(ports).map(side=>'<i class="port '+side+'" data-port="'+side+'" title="拖动连线"></i>').join('')+
-    (n.locked?'':'<i class="size" title="拖动调整大小"></i>');
+    (n.ref?'<span class="ref" title="Shared content">'+ico('link',14)+'</span>':'')+
+    Object.keys(ports).map(side=>'<i class="port '+side+'" data-port="'+side+'" title="Drag to connect"></i>').join('')+
+    (n.locked?'':'<i class="size" title="Drag to resize"></i>');
 }
 function renderNode(n){
   const v=content(n),el=document.createElement('article');
@@ -760,7 +760,7 @@ function render(){
   cards.replaceChildren(...current().nodes.map(renderNode));
   fitCards(cards.children);
   $('#empty').hidden=!!current().nodes.length;
-  $('#empty').innerHTML=ico('node',34)+'<h3>从第一个节点开始</h3>双击空白处，或点击右上角「新建节点」';
+  $('#empty').innerHTML=ico('node',34)+'<h3>Add your first node</h3>Double-click the canvas or choose New node at the top right.';
   highlight();renderEdges(true);paintMap();status();
 }
 function select(id){
@@ -770,7 +770,7 @@ function select(id){
 function newNode(pt,type='node',images=[],edit=true){
   mark();
   const sticky=type==='note',text=type==='text',has=!!images.length;
-  const n={id:uid(),title:has?'':sticky?'便签':text?'文字':'新建节点',note:'',summary:'',links:[],images,
+  const n={id:uid(),title:has?'':sticky?'Sticky note':text?'Text':'New node',note:'',summary:'',links:[],images,
     color:sticky?'yellow':'purple',mode:text?'compact':sticky?'full':'preview',style:sticky?'sticky':text?'text':'card',
     w:has?270:230,h:has?178:text?60:sticky?175:124};
   n.x=pt.x-n.w/2;n.y=pt.y-n.h/2;
@@ -810,7 +810,7 @@ function pointerDown(e){
   if(!pan&&tool==='line'){
     if(!n)return;
     if(sourceId){connect(node(sourceId),n);return}
-    select(id);sourceId=id;hint('请选择终点 · Esc 取消');highlight();return;
+    select(id);sourceId=id;hint('Choose the end node · Esc to cancel');highlight();return;
   }
   if(!pan&&tool!=='pointer'){newNode(xy,tool);return}
   if(!pan&&e.target.dataset.port){
@@ -873,7 +873,7 @@ function pointerUp(e){
     if(e.type!=='pointerup')return;
     const dest=document.elementFromPoint(e.clientX,e.clientY),b=node(byId(dest));
     if(b&&d.moved)connect(node(d.id),b,d.side,dest.dataset.port||nearest(b,point(e)));
-    else{switchTool('line');sourceId=d.id;highlight();hint('点击目标节点完成连线 · Esc 取消')}
+    else{switchTool('line');sourceId=d.id;highlight();hint('Click a node to connect · Esc to cancel')}
   }else if(d.moved){
     if(d.kind==='move')syncCardBounds([]);
     if(d.kind==='pan')transform(true);else change();
@@ -901,7 +901,7 @@ stage.addEventListener('contextmenu',e=>{
   e.preventDefault();const id=byId(e.target),line=e.target.closest('[data-edge]')?.dataset.edge;
   if(id){select(id);nodeMenu(id,e.clientX,e.clientY)}
   else if(line)editLine(line);
-  else popup(e.clientX,e.clientY,[['node','在此新建节点',()=>newNode(point(e))],['note','在此添加便签',()=>newNode(point(e),'note')],['fit','适应画布',()=>fit()]]);
+  else popup(e.clientX,e.clientY,[['node','Add node here',()=>newNode(point(e))],['note','Add sticky note here',()=>newNode(point(e),'note')],['fit','Fit to view',()=>fit()]]);
 });
 const mini=$('#mini');
 function mapMove(e){

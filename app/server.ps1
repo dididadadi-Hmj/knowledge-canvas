@@ -97,10 +97,10 @@ function Test-CanvasMediaContent([byte[]]$Bytes,[string]$Mime) {
 function Send-CanvasMedia($Stream,[string]$Folder,[string]$EncodedName) {
     # Decode only the filename, then reject separators, device names and links.
     $leaf = [Uri]::UnescapeDataString($EncodedName)
-    if (!(Test-CanvasMediaName $leaf)) { return Send-CanvasError $Stream 400 '资源文件名无效。' }
+    if (!(Test-CanvasMediaName $leaf)) { return Send-CanvasError $Stream 400 'Invalid attachment name.' }
     $mime = $mediaTypes[[IO.Path]::GetExtension($leaf)]
     if (($Folder -eq 'paper') -ne ($mime -eq 'application/pdf')) {
-        return Send-CanvasError $Stream 400 '资源与目录不匹配。'
+        return Send-CanvasError $Stream 400 'The attachment type does not match its folder.'
     }
     $dir = [IO.Path]::Combine($PSScriptRoot,$Folder)
     $path = [IO.Path]::Combine($dir,$leaf)
@@ -108,14 +108,14 @@ function Send-CanvasMedia($Stream,[string]$Folder,[string]$EncodedName) {
         ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint) -or
         ![IO.File]::Exists($path) -or
         ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)) {
-        return Send-CanvasError $Stream 404 '找不到图片或论文，请检查相对路径。'
+        return Send-CanvasError $Stream 404 'Image or paper not found. Check its relative path.'
     }
     if ([IO.FileInfo]::new($path).Length -gt $maxBytes) {
-        return Send-CanvasError $Stream 413 '资源文件超过 128 MB。'
+        return Send-CanvasError $Stream 413 'The attachment exceeds 128 MB.'
     }
     $bytes = [IO.File]::ReadAllBytes($path)
     if (!(Test-CanvasMediaContent $bytes $mime)) {
-        return Send-CanvasError $Stream 400 '文件内容与扩展名不匹配。'
+        return Send-CanvasError $Stream 400 'The file contents do not match its extension.'
     }
     Send-HttpResponse $Stream 200 $mime $bytes
 }
@@ -123,23 +123,23 @@ function Send-CanvasMedia($Stream,[string]$Folder,[string]$EncodedName) {
 function Save-CanvasMedia($Stream,$Data) {
     if ($Data['name'] -isnot [string] -or $Data['data'] -isnot [string] -or
         $Data['data'] -notmatch '^data:(image/(?:png|jpeg|gif|webp|bmp)|application/pdf);base64,') {
-        return Send-CanvasError $Stream 400 '请提供 PNG、JPEG、GIF、WebP、BMP 图片或 PDF 论文。'
+        return Send-CanvasError $Stream 400 'Choose a PNG, JPEG, GIF, WebP or BMP image, or a PDF paper.'
     }
     $mime = $Matches[1].ToLowerInvariant()
     $isPdf = $mime -eq 'application/pdf'
     $folder = if ($isPdf) { 'paper' } else { 'figure' }
     try { $bytes = [Convert]::FromBase64String($Data['data'].Substring($Matches[0].Length)) }
-    catch { return Send-CanvasError $Stream 400 '资源数据不完整。' }
+    catch { return Send-CanvasError $Stream 400 'The attachment data is incomplete.' }
     if (!$isPdf -and $bytes.Length -gt 24MB) {
-        return Send-CanvasError $Stream 413 '单张图片请控制在 24 MB 以内。'
+        return Send-CanvasError $Stream 413 'Each image must be 24 MB or smaller.'
     }
     if (!(Test-CanvasMediaContent $bytes $mime)) {
-        return Send-CanvasError $Stream 400 '文件内容与所选格式不匹配。'
+        return Send-CanvasError $Stream 400 'The file contents do not match the selected format.'
     }
     $dir = [IO.Path]::Combine($PSScriptRoot,$folder)
     [void][IO.Directory]::CreateDirectory($dir)
     if ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint) {
-        return Send-CanvasError $Stream 403 '资源目录必须是项目内的实际文件夹。'
+        return Send-CanvasError $Stream 403 'Attachments must be stored in a real folder inside the project.'
     }
     # Reuse byte-identical local files even if the upload has a different name.
     $digest = [Security.Cryptography.SHA256]::Create()
@@ -168,7 +168,7 @@ function Save-CanvasMedia($Stream,$Data) {
     for ($i=2; [IO.File]::Exists([IO.Path]::Combine($dir,$leaf)) -or [IO.Directory]::Exists([IO.Path]::Combine($dir,$leaf)); $i++) {
         $leaf = "$stem ($i)$ext"
     }
-    if (!(Test-CanvasMediaName $leaf)) { return Send-CanvasError $Stream 400 '请更换文件名后重试。' }
+    if (!(Test-CanvasMediaName $leaf)) { return Send-CanvasError $Stream 400 'Rename the file and try again.' }
     $dest = [IO.Path]::Combine($dir,$leaf)
     $writer = [IO.File]::Open($dest,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
     try { $writer.Write($bytes,0,$bytes.Length); $writer.Flush($true) }
@@ -180,7 +180,7 @@ function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
     if ($Graph -isnot [Collections.IDictionary] -or $Graph['version'] -ne 1 -or
         $Graph['revision'] -isnot [int] -or $Graph['revision'] -lt 1 -or
         $Graph['boards'] -isnot [array]) {
-        return Send-CanvasError $Stream 400 '画布数据格式不正确，已保留原文件。'
+        return Send-CanvasError $Stream 400 'Invalid board data. The original file is unchanged.'
     }
     # Keep the page source intact outside the embedded JSON, even if a developer edited the UI.
     $html = [IO.File]::ReadAllText($indexPath,$utf8)
@@ -189,24 +189,24 @@ function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
     $begin = $offset + $marker.Length
     $end = $html.IndexOf('</script>',$begin,[StringComparison]::OrdinalIgnoreCase)
     if ($offset -lt 0 -or $end -lt $begin) {
-        return Send-CanvasError $Stream 409 '未找到画布数据区，已停止写入。'
+        return Send-CanvasError $Stream 409 'Save stopped. The board data section is missing.'
     }
     $previous = $html.Substring($begin,$end-$begin).Trim()
     $revision = 0
     if ($previous -cne 'null') {
         $saved = $jsonParser.DeserializeObject($previous)
         if ($saved -isnot [Collections.IDictionary] -or $saved['revision'] -isnot [int]) {
-            return Send-CanvasError $Stream 409 '磁盘中的画布版本无法识别，已停止写入。'
+            return Send-CanvasError $Stream 409 'Save stopped. The board version on disk is not recognized.'
         }
         $revision = $saved['revision']
     }
     if ($Graph['revision'] -ne ($revision+1)) {
-        return Send-CanvasError $Stream 409 '另一个页面已更新画布，请先导出当前编辑，再刷新页面。'
+        return Send-CanvasError $Stream 409 'Another tab saved changes. Export your current edits, then reload this page.'
     }
     # Escaped literals cannot terminate a script element, even with HTML in a note.
     $safe = $RawJson.Replace('&','\u0026').Replace('<','\u003c').Replace('>','\u003e')
     if ($safe.Length -gt $maxBytes) {
-        return Send-CanvasError $Stream 413 '画布超过容量上限，请压缩图片或改用文件链接。'
+        return Send-CanvasError $Stream 413 'The board exceeds the size limit. Compress images or link to files.'
     }
     $tmp = Join-Path $PSScriptRoot ('.canvas-' + [guid]::NewGuid().ToString('N') + '.tmp')
     $writer = [IO.File]::Open($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
@@ -227,7 +227,7 @@ function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
 }
 
 function Select-CanvasAttachment($Stream,[string]$Kind) {
-    if ($Kind -notin @('file','folder')) { return Send-CanvasError $Stream 400 '请选择文件或文件夹。' }
+    if ($Kind -notin @('file','folder')) { return Send-CanvasError $Stream 400 'Select a file or folder.' }
     Add-Type -AssemblyName System.Windows.Forms
     [Windows.Forms.Application]::EnableVisualStyles()
     $owner = [Windows.Forms.Form]::new()
@@ -237,12 +237,12 @@ function Select-CanvasAttachment($Stream,[string]$Kind) {
     $path = ''
     if ($Kind -eq 'file') {
         $dialog = [Windows.Forms.OpenFileDialog]::new()
-        $dialog.Title = '选择要关联的本地文件'
+        $dialog.Title = 'Choose a local file to link'
         $dialog.RestoreDirectory = $true
         $dialog.DereferenceLinks = $false
     } else {
         $dialog = [Windows.Forms.FolderBrowserDialog]::new()
-        $dialog.Description = '选择要关联的本地文件夹'
+        $dialog.Description = 'Choose a local folder to link'
         $dialog.ShowNewFolderButton = $false
     }
     try {
@@ -261,12 +261,12 @@ function Select-CanvasAttachment($Stream,[string]$Kind) {
 function Open-CanvasAttachment($Stream,[string]$LocalPath) {
     # Never pass user input to a shell. Only accept local drive paths, no UNC, devices or ADS.
     if ($LocalPath -notmatch '^[A-Za-z]:[\\/]' -or $LocalPath.Substring(2) -match '[:<>"|?*\x00-\x1F]') {
-        return Send-CanvasError $Stream 400 '请使用本机磁盘上的完整路径。'
+        return Send-CanvasError $Stream 400 'Enter a full path on a local drive.'
     }
     $path = [IO.Path]::GetFullPath($LocalPath)
     $drive = [IO.DriveInfo]::new($path.Substring(0,1))
     if ($drive.DriveType -notin @('Fixed','Removable','CDRom','Ram')) {
-        return Send-CanvasError $Stream 403 '仅支持本机磁盘上的文件和文件夹。'
+        return Send-CanvasError $Stream 403 'Choose a file or folder on a local drive.'
     }
     $explorer = Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe'
     $reveal = $false
@@ -281,7 +281,7 @@ function Open-CanvasAttachment($Stream,[string]$LocalPath) {
             Start-Process -FilePath $explorer -ArgumentList ('/select,"' + $path + '"')
             $reveal = $true
         }
-    } else { return Send-CanvasError $Stream 404 '找不到这个文件或文件夹，请检查路径。' }
+    } else { return Send-CanvasError $Stream 404 'File or folder not found. Check the path.' }
     Send-CanvasJson $Stream @{ok=$true;revealed=$reveal}
 }
 
@@ -294,7 +294,7 @@ function Invoke-CanvasRequest($Client) {
         $buf = [byte[]]::new(16384)
         $used = 0
         do {
-            if ($used -eq $buf.Length) { return Send-CanvasError $stream 400 '请求头过长。' }
+            if ($used -eq $buf.Length) { return Send-CanvasError $stream 400 'The request headers are too large.' }
             $n = $stream.Read($buf,$used,($buf.Length-$used))
             if ($n -eq 0) { return }
             $used += $n
@@ -308,34 +308,34 @@ function Invoke-CanvasRequest($Client) {
         $headers = @{}
         for ($i=1; $i -lt $lines.Count; $i++) {
             $pair = $lines[$i] -split ':',2
-            if ($pair.Count -ne 2) { return Send-CanvasError $stream 400 '请求头无效。' }
+            if ($pair.Count -ne 2) { return Send-CanvasError $stream 400 'Invalid request header.' }
             $name = $pair[0].Trim()
             if ($name -in @('host','origin','content-length','transfer-encoding') -and $headers.ContainsKey($name)) {
-                return Send-CanvasError $stream 400 '请求头重复。'
+                return Send-CanvasError $stream 400 'Duplicate request header.'
             }
             $headers[$name] = $pair[1].Trim()
         }
-        if ($headers['Host'] -ne "127.0.0.1:$Port") { return Send-CanvasError $stream 403 '仅支持本机连接。' }
+        if ($headers['Host'] -ne "127.0.0.1:$Port") { return Send-CanvasError $stream 403 'Only local connections are allowed.' }
         if ($verb -eq 'GET') {
             if ($route -eq '/') { $route='/index.html' }
             if ($route -cmatch '^/(figure|paper)/([^/]+)\z') {
                 return Send-CanvasMedia $stream $Matches[1] $Matches[2]
             }
-            if (!$staticFiles.ContainsKey($route)) { return Send-CanvasError $stream 404 '资源不存在。' }
+            if (!$staticFiles.ContainsKey($route)) { return Send-CanvasError $stream 404 'Resource not found.' }
             $file = Join-Path $PSScriptRoot $route.Substring(1)
             return Send-HttpResponse $stream 200 $staticFiles[$route] ([IO.File]::ReadAllBytes($file))
         }
-        if ($verb -ne 'POST') { return Send-CanvasError $stream 405 '请求方法无效。' }
+        if ($verb -ne 'POST') { return Send-CanvasError $stream 405 'Invalid request method.' }
         if ($headers['Origin'] -ne $origin -or $headers['X-Canvas'] -ne '1' -or
             $headers['Content-Type'] -notmatch '^application/json(?:\s*;|$)' -or
             ($headers.ContainsKey('Sec-Fetch-Site') -and $headers['Sec-Fetch-Site'] -ne 'same-origin')) {
-            return Send-CanvasError $stream 403 '仅接受本页面的操作。'
+            return Send-CanvasError $stream 403 'Only requests from this page are allowed.'
         }
         if ($headers.ContainsKey('Transfer-Encoding') -or $headers['Content-Length'] -notmatch '^\d{1,10}$') {
-            return Send-CanvasError $stream 400 '请求长度无效。'
+            return Send-CanvasError $stream 400 'Invalid request length.'
         }
         if ([long]$headers['Content-Length'] -gt $maxBytes) {
-            return Send-CanvasError $stream 413 '画布超过 128 MB，请压缩图片或改用文件链接。'
+            return Send-CanvasError $stream 413 'The board exceeds 128 MB. Compress images or link to files.'
         }
         if ($headers['Expect'] -eq '100-continue') {
             $go = $ascii.GetBytes("HTTP/1.1 100 Continue$crlf$crlf")
@@ -355,17 +355,17 @@ function Invoke-CanvasRequest($Client) {
             $raw = $utf8.GetString($payload)
             $data = $jsonParser.DeserializeObject($raw)
             if ($data -isnot [Collections.IDictionary]) { throw 'Invalid object' }
-        } catch { return Send-CanvasError $stream 400 '无法读取请求数据。' }
+        } catch { return Send-CanvasError $stream 400 'Could not read the request data.' }
         switch ($route) {
             '/api/save' { Save-CanvasGraph $stream $data $raw }
             '/api/media' { Save-CanvasMedia $stream $data }
             '/api/pick' { Select-CanvasAttachment $stream $data['kind'] }
             '/api/open' { Open-CanvasAttachment $stream $data['path'] }
-            default { Send-CanvasError $stream 404 '接口不存在。' }
+            default { Send-CanvasError $stream 404 'Endpoint not found.' }
         }
     } catch {
         Write-Warning $_.Exception.Message
-        try { Send-CanvasError $stream 500 '本机操作未完成，请检查服务窗口中的提示。' } catch {}
+        try { Send-CanvasError $stream 500 'Local operation failed. Check the service window for details.' } catch {}
     }
 }
 
@@ -377,7 +377,7 @@ $mutex = [Threading.Mutex]::new($false,("Local\KnowledgeCanvas-" + $project))
 try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
 if (!$locked) {
     $mutex.Dispose()
-    if ($NoBrowser) { throw '此知识画布已经启动。' }
+    if ($NoBrowser) { throw 'Knowledge Canvas is already running for this project.' }
     Start-Process "$origin/"
     return
 }
@@ -385,9 +385,9 @@ $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$Port)
 $waiting = [Collections.ArrayList]::new()
 try {
     $listener.ExclusiveAddressUse = $true
-    try { $listener.Start() } catch { throw "无法使用本地端口 $Port，请关闭占用该端口的程序或用 -Port 指定其他端口。" }
-    Write-Host "知识画布已启动   $origin/" -ForegroundColor Cyan
-    Write-Host '使用期间请保留此窗口。确认页面显示已保存后，按 Ctrl+C 或关闭此窗口即可退出。'
+    try { $listener.Start() } catch { throw "Port $Port is unavailable. Close the program using it or choose another port with -Port." }
+    Write-Host "Knowledge Canvas is running at   $origin/" -ForegroundColor Cyan
+    Write-Host 'Keep this window open. When the page shows Saved, press Ctrl+C or close this window to exit.'
     if (!$NoBrowser) { Start-Process "$origin/" }
     while ($true) {
         if ($listener.Pending() -and $waiting.Count -lt 32) {

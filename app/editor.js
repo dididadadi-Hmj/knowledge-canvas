@@ -1,4 +1,4 @@
-// 编辑器与菜单。画布内容和视图状态都随 graph 写回本地。
+// Editor and menus. Board content and view state are saved locally with the graph.
 function closeEditor(){
   if(motion?.pan)finishMotion();
   selectionInfo=null;pendingTextEdit=null;
@@ -22,25 +22,25 @@ function popup(x,y,items){
 function at(el,items){const r=el.getBoundingClientRect();popup(r.left,r.bottom+5,items)}
 function dialog(title,body,init=()=>{}){
   if(modal.open)modal.close();
-  modal.innerHTML='<div class="heading"><strong>'+esc(title)+'</strong><button data-dismiss title="关闭">'+ico('x')+'</button></div><div class="dialog-body">'+body+'</div>';
+  modal.innerHTML='<div class="heading"><strong>'+esc(title)+'</strong><button data-dismiss title="Close">'+ico('x')+'</button></div><div class="dialog-body">'+body+'</div>';
   modal.querySelector('[data-dismiss]').onclick=()=>modal.close();
   modal.showModal();init();
 }
-function inputDialog(title,initial,accept,ok='确定'){
-  dialog(title,'<form id="promptForm"><input required maxlength="100" id="promptValue" value="'+esc(initial)+'"><div class="dialog-actions"><button type="button" id="cancel">取消</button><button class="primary">'+ok+'</button></div></form>',()=>{
+function inputDialog(title,initial,accept,ok='OK'){
+  dialog(title,'<form id="promptForm"><input required maxlength="100" id="promptValue" value="'+esc(initial)+'"><div class="dialog-actions"><button type="button" id="cancel">Cancel</button><button class="primary">'+ok+'</button></div></form>',()=>{
     $('#cancel').onclick=()=>modal.close();
     $('#promptForm').onsubmit=e=>{e.preventDefault();const value=$('#promptValue').value.trim();if(value){modal.close();accept(value)}};
     $('#promptValue').select();
   });
 }
-function confirmAction(title,detail,action,ok='确定'){
-  dialog(title,'<p>'+esc(detail)+'</p><div class="dialog-actions">'+button('','取消','cancel')+button('',ok,'ok','primary')+'</div>',()=>{
+function confirmAction(title,detail,action,ok='OK'){
+  dialog(title,'<p>'+esc(detail)+'</p><div class="dialog-actions">'+button('','Cancel','cancel')+button('',ok,'ok','primary')+'</div>',()=>{
     $('#modal [data-cmd=cancel]').onclick=()=>modal.close();
     $('#modal [data-cmd=ok]').onclick=()=>{modal.close();action()};
   });
 }
 function swatches(obj){
-  return '<div class="swatches">'+Object.entries(colors).map(([key,v],i)=>'<button data-color="'+key+'" style="--swatch:'+v+'" title="'+['紫色','蓝色','绿色','橙色','红色','灰色','黄色'][i]+'">'+(obj.color===key?ico('check',16):'')+'</button>').join('')+'</div>';
+  return '<div class="swatches">'+Object.entries(colors).map(([key,v],i)=>'<button data-color="'+key+'" style="--swatch:'+v+'" title="'+['Purple','Blue','Green','Orange','Red','Gray','Yellow'][i]+'">'+(obj.color===key?ico('check',16):'')+'</button>').join('')+'</div>';
 }
 function dropdown(label,key,value,choices){
   return '<label class="field">'+label+'<select data-field="'+key+'">'+Object.entries(choices).map(([id,name])=>'<option value="'+id+'" '+(value==id?'selected':'')+'>'+name+'</option>').join('')+'</select></label>';
@@ -49,7 +49,7 @@ function field(label,key,value,rows=0,placeholder=''){
   return '<label class="field">'+label+(rows?'<textarea rows="'+rows+'" placeholder="'+esc(placeholder)+'" data-field="'+key+'">'+esc(value)+'</textarea>':'<input placeholder="'+esc(placeholder)+'" data-field="'+key+'" value="'+esc(value)+'">')+'</label>';
 }
 function heading(text,extra=''){
-  return '<div class="heading"><strong>'+text+'</strong>'+extra+'<button data-cmd="close" title="完成编辑">'+ico('x')+'</button></div>';
+  return '<div class="heading"><strong>'+text+'</strong>'+extra+'<button data-cmd="close" title="Done editing">'+ico('x')+'</button></div>';
 }
 function mode(n,value){
   const before=n.mode;
@@ -62,7 +62,7 @@ function mode(n,value){
   n[before+'Height']=n.baseH??n.h;delete n.baseH;n.mode=value;
   n.h=n[value+'Height']||(value==='compact'?62:value==='full'?370:pictures(content(n)).length?219:n.child?168:127);
 }
-const displayModes={compact:'精简',preview:'预览',full:'完整'};
+const displayModes={compact:'Compact',preview:'Preview',full:'Full'};
 function setNodeMode(n,value){
   if(!n||!Object.hasOwn(displayModes,value)||(!n.parts&&value===n.mode))return;
   mark();
@@ -72,10 +72,10 @@ function setNodeMode(n,value){
   if(n.id===selected&&!partsFor(n)[typePart])typePart='title';
   redrawNodeMode(n,editing);
   if(n.locked&&n.openedFrom&&current().nodes.some(o=>o!==n&&o.locked&&overlaps(n,o))){
-    toast('两个锁定节点重叠了，解锁其中一个即可自动让位。');
+    toast('Two locked nodes overlap. Unlock one to let it move aside.');
   }
 }
-const textNames={title:'标题',summary:'摘要',note:'内容'};
+const textNames={title:'Title',summary:'Summary',note:'Content'};
 // Disjoint runs use the same UTF-16 offsets as browser selections. Raw text stays
 // plain, including Markdown and formulas. No pasted HTML is persisted.
 const inlineKeys=['bold','italic','underline','family','size','ink'];
@@ -285,7 +285,7 @@ editor.addEventListener('keydown',e=>{
 function textField(key,n,rows,placeholder){
   const label=textNames[key],enabled=partsFor(n)[key],id='edit-'+key;
   return '<div class="text-field"><div><label for="'+id+'">'+label+'</label>'+
-    '<label class="show-field">在卡片显示<input type="checkbox" role="switch" aria-label="显示'+label+'" data-part="'+key+'" '+(enabled?'checked':'')+'></label></div>'+
+    '<label class="show-field">Show on card<input type="checkbox" role="switch" aria-label="Show '+label+'" data-part="'+key+'" '+(enabled?'checked':'')+'></label></div>'+
     '<div class="writer" id="'+id+'" role="textbox" aria-label="'+label+'" aria-multiline="true" contenteditable="plaintext-only" data-field="'+key+'" data-placeholder="'+esc(placeholder)+'" style="--rows:'+rows+'">'+renderText(n,key,true)+'</div></div>';
 }
 function changePart(n,key,enabled){
@@ -300,10 +300,10 @@ function refresh(){
 }
 function imageSizing(n,v){
   return pictures(v).map((_,i)=>{
-    const width=v.imageWidths?.[i],label='图片 '+(i+1)+' 宽度';
+    const width=v.imageWidths?.[i],label='Image '+(i+1)+' width';
     return '<div class="image-sizing"><label for="photo-size-'+i+'">'+label+'</label>'+
       '<input type="range" id="photo-size-'+i+'" data-size-image="'+i+'" min="60" max="1440" step="5" value="'+(width||Math.max(60,n.w-24))+'">'+
-      '<output>'+(width?width+' px':'自适应')+'</output><button data-cmd="autoimg:'+i+'" title="恢复图片自适应">'+ico('undo',15)+'</button></div>';
+      '<output>'+(width?width+' px':'Auto')+'</output><button data-cmd="autoimg:'+i+'" title="Reset to auto width">'+ico('undo',15)+'</button></div>';
   }).join('');
 }
 function rememberImageLayout(v){
@@ -332,7 +332,7 @@ function sizeImage(n,i,width){
   syncCardBounds(affected,true);change();
   const input=editor.querySelector('[data-size-image="'+i+'"]');
   input.value=width||n.w-24;
-  input.nextElementSibling.textContent=width?width+' px':'自适应';
+  input.nextElementSibling.textContent=width?width+' px':'Auto';
 }
 function editNode(id,focus=false){
   const n=node(id);if(!n)return;
@@ -341,26 +341,26 @@ function editNode(id,focus=false){
   select(id);switchTool('pointer');
   activePanel={type:'node',id};editor.hidden=false;
   const v=content(n),child=n.child||v.child;
-  let html=heading(n.ref?'编辑引用节点':'编辑节点',
-    '<button class="'+(n.star?'starred':'')+'" data-cmd="star" title="收藏">'+ico('star')+'</button>');
+  let html=heading(n.ref?'Edit linked node':'Edit node',
+    '<button class="'+(n.star?'starred':'')+'" data-cmd="star" title="Favorite">'+ico('star')+'</button>');
   html+='<div class="editor-content">'+
-    (n.ref?'<div class="notice">文字、图片和资料与原节点同步。外观可独立设置。</div>':'')+
+    (n.ref?'<div class="notice">Text, images and links stay in sync with the original. You can style this card independently.</div>':'')+
     '<div class="segmented">'+Object.entries(displayModes).map(([k,t])=>button('',t,'mode:'+k,!n.parts&&n.mode===k?'on':'')).join('')+'</div>'+
-    textField('title',n,1,'输入标题')+
-    textField('summary',n,2,'用一两句话概括')+
-    textField('note',n,5,'记录方法、局限和自己的想法…')+
-    '<small>选中文字后可单独调整字体，或按 Ctrl + B 加粗。关闭显示会保留原文和格式。</small>'+
-    '<h4>图片</h4><div class="thumbs">'+pictures(v).map((src,i)=>'<span>'+photoHTML(v,src,i,true)+'<button data-cmd="delimg:'+i+'" title="移除图片">'+ico('x',13)+'</button></span>').join('')+
-    button('image','添加图片','image','outline')+'</div>'+imageSizing(n,v)+'<small>可拖入或粘贴，点击图片放大、裁剪。原图保存在 figure。</small>'+
-    '<h4>链接与附件</h4>'+v.links.map((l,i)=>'<div class="link-row"><button data-cmd="open:'+i+'" class="link-pill" title="'+esc(l.path)+'">'+resourceIcon(l)+'<span>'+esc(l.name||l.path)+'</span></button><button data-cmd="editlink:'+i+'" title="编辑链接">'+ico('edit',15)+'</button><button data-cmd="dellink:'+i+'" title="移除链接">'+ico('x',15)+'</button></div>').join('')+
-    '<div class="add-links">'+button('file','论文','paper','outline')+button('link','网址','web','outline')+button('file','文件','file','outline')+button('folder','文件夹','folder','outline')+'</div><small>添加论文或拖入 PDF，文件会复制到 paper。</small>'+
-    '<h4>子画布</h4><div class="add-links">'+(child?button('layers','进入子画布','child','outline')+(!n.ref?button('back','移为独立画布','detach'):''):button('plus','创建子画布','child','outline')+button('layers','关联已有画布','attach'))+'</div>'+
-    '<h4>外观</h4>'+swatches(n)+
-    dropdown('形状','style',n.style||'card',{card:'卡片',square:'直角',round:'圆角',sticky:'便签',text:'透明文字'})+
+    textField('title',n,1,'Enter a title')+
+    textField('summary',n,2,'Summarize in one or two sentences')+
+    textField('note',n,5,'Describe the method, its limits and your thoughts…')+
+    '<small>Select text to format it, or press Ctrl + B to make it bold. Hiding a field preserves its text and formatting.</small>'+
+    '<h4>Image</h4><div class="thumbs">'+pictures(v).map((src,i)=>'<span>'+photoHTML(v,src,i,true)+'<button data-cmd="delimg:'+i+'" title="Remove image">'+ico('x',13)+'</button></span>').join('')+
+    button('image','Add image','image','outline')+'</div>'+imageSizing(n,v)+'<small>Drop or paste an image. Click it to zoom or crop. Originals are saved in the figure folder.</small>'+
+    '<h4>Links and attachments</h4>'+v.links.map((l,i)=>'<div class="link-row"><button data-cmd="open:'+i+'" class="link-pill" title="'+esc(l.path)+'">'+resourceIcon(l)+'<span>'+esc(l.name||l.path)+'</span></button><button data-cmd="editlink:'+i+'" title="Edit link">'+ico('edit',15)+'</button><button data-cmd="dellink:'+i+'" title="Remove link">'+ico('x',15)+'</button></div>').join('')+
+    '<div class="add-links">'+button('file','Paper','paper','outline')+button('link','URL','web','outline')+button('file','File','file','outline')+button('folder','Folder','folder','outline')+'</div><small>Add a paper or drop a PDF to copy it into the paper folder.</small>'+
+    '<h4>Child board</h4><div class="add-links">'+(child?button('layers','Open child board','child','outline')+(!n.ref?button('back','Detach board','detach'):''):button('plus','Create child board','child','outline')+button('layers','Link existing board','attach'))+'</div>'+
+    '<h4>Appearance</h4>'+swatches(n)+
+    dropdown('Shape','style',n.style||'card',{card:'Card',square:'Square corners',round:'Rounded corners',sticky:'Sticky note',text:'Text only'})+
     '<div class="pair">'+
-    dropdown('图标','icon',v.icon||'',{'':'无',cube:'立方体',boxes:'几何',network:'网络',dots:'点云',image:'图片',note:'笔记',star:'星标',focus:'目标',settings:'参数'})+
-    field('标签','tag',v.tag,0,'如 2024')+'</div>'+
-    '<div class="editor-ops">'+button('lock',n.locked?'解锁':'锁定','lock')+button('copy','复制','dup')+button('trash','删除','del','danger')+'</div></div>';
+    dropdown('Icon','icon',v.icon||'',{'':'None',cube:'Cube',boxes:'Geometry',network:'Network',dots:'Point cloud',image:'Image',note:'Note',star:'Star',focus:'Target',settings:'Settings'})+
+    field('Tag','tag',v.tag,0,'e.g. 2024')+'</div>'+
+    '<div class="editor-ops">'+button('lock',n.locked?'Unlock':'Lock','lock')+button('copy','Duplicate','dup')+button('trash','Delete','del','danger')+'</div></div>';
   const old=editor.querySelector('.editor-content')?.scrollTop||0;
   editor.innerHTML=html;
   for(const part of Object.keys(textNames))formatText(writerFor(part),n,part);
@@ -389,7 +389,7 @@ function editNode(id,focus=false){
       selectionInfo=null;rebaseRuns(v,key,val,pendingTextEdit);pendingTextEdit=null;
     }
     if(['style','font'].includes(key))n[key]=key==='font'?+val:val;else v[key]=val;
-    if(key==='title'&&board(v.child))board(v.child).title=val.trim()||'未命名画布';
+    if(key==='title'&&board(v.child))board(v.child).title=val.trim()||'Untitled board';
     if(writing&&!e.isComposing){
       const pos=readOffsets(e.target);
       // DOM Range.toString() omits line breaks represented by elements.
@@ -443,17 +443,17 @@ function editLine(id){
   const l=edge(id);if(!l)return;
   closeEditor();switchTool('pointer');select('');lineId=id;renderEdges();
   activePanel={type:'edge',id};editor.hidden=false;
-  const sides={l:'左侧',r:'右侧',t:'顶部',b:'底部'};
-  editor.innerHTML=heading('编辑连线')+'<div class="editor-content">'+
+  const sides={l:'Left',r:'Right',t:'Top',b:'Bottom'};
+  editor.innerHTML=heading('Edit connection')+'<div class="editor-content">'+
     '<p class="pathnames">'+esc(content(node(l.a)).title)+' → '+esc(content(node(l.b)).title)+'</p>'+
-    field('连线文字','label',l.label,2,'填写关系或改进内容，回车换行')+
-    '<h4>颜色</h4>'+swatches(l)+'<div class="pair">'+
-    dropdown('箭头','arrow',l.arrow,{end:'终点箭头',start:'起点箭头',both:'双向箭头',none:'无箭头'})+
-    dropdown('线条','dash',String(!!l.dash),{false:'实线',true:'虚线'})+'</div><div class="pair">'+
-    dropdown('起点','start',l.start,sides)+dropdown('终点','end',l.end,sides)+'</div>'+
-    '<label class="field">粗细<input type="range" data-field="width" min="1" max="7" step=".5" value="'+l.width+'"></label>'+
-    '<label class="field">弯曲偏移<input type="range" data-field="bend" min="-400" max="400" value="'+(l.bend||0)+'"></label>'+
-    '<div class="editor-ops">'+button('undo','重置弯曲','reset')+button('trash','删除连线','del','danger')+'</div></div>';
+    field('Label','label',l.label,2,'Describe the relationship. Press Enter for a new line.')+
+    '<h4>Color</h4>'+swatches(l)+'<div class="pair">'+
+    dropdown('Arrowheads','arrow',l.arrow,{end:'End',start:'Start',both:'Both',none:'None'})+
+    dropdown('Line style','dash',String(!!l.dash),{false:'Solid',true:'Dashed'})+'</div><div class="pair">'+
+    dropdown('Start','start',l.start,sides)+dropdown('End','end',l.end,sides)+'</div>'+
+    '<label class="field">Thickness<input type="range" data-field="width" min="1" max="7" step=".5" value="'+l.width+'"></label>'+
+    '<label class="field">Curvature<input type="range" data-field="bend" min="-400" max="400" value="'+(l.bend||0)+'"></label>'+
+    '<div class="editor-ops">'+button('undo','Reset curve','reset')+button('trash','Delete line','del','danger')+'</div></div>';
   editor.oninput=e=>{
     const k=e.target.dataset.field;if(!k)return;
     mark(id+k);let val=e.target.value;l[k]=['bend','width'].includes(k)?+val:k==='dash'?val==='true':val;
@@ -476,16 +476,16 @@ function revealLine(){
 }
 function openChild(n){
   const id=n.child||content(n).child;if(board(id)){enter(id);return}
-  inputDialog('创建子画布',content(n).title||'新画布',title=>{
+  inputDialog('Create child board',content(n).title||'New board',title=>{
     mark();const id=uid();n.child=id;graph.boards.push({id,title,nodes:[],edges:[]});enter(id);
-  },'创建并进入');
+  },'Create and open');
 }
 function attachBoard(n){
   const tree=directory(),blocked=new Set(ancestry(current().id,tree));
   for(let id=current().id;id;id=tree.owners.get(id))blocked.add(id);
   const opts=graph.boards.filter(b=>!blocked.has(b.id)&&!tree.owners.has(b.id));
-  if(!opts.length){toast('没有可关联的独立画布，可先创建一张新画布');return}
-  dialog('关联已有画布',opts.map(b=>button('layers',ancestry(b.id,tree).map(id=>board(id).title).join(' / '),b.id,'result')).join(''),()=>{
+  if(!opts.length){toast('No boards are available to link. Create a new board first.');return}
+  dialog('Link existing board',opts.map(b=>button('layers',ancestry(b.id,tree).map(id=>board(id).title).join(' / '),b.id,'result')).join(''),()=>{
     $$('#modal [data-cmd]').forEach(el=>el.onclick=()=>{
       modal.close();mark();n.child=el.dataset.cmd;
       const child=board(n.child);
@@ -502,13 +502,13 @@ function removeEdge(id){
 }
 function removeNode(n){
   const refs=allNodes().filter(o=>o.ref===n.id);
-  confirmAction('删除节点','将移除「'+(content(n).title||'此节点')+'」和相关连线。'+(n.child?'关联的画布仍会保留。':'')+(refs.length?'已有引用将转为独立副本。':'')+'不会删除电脑中的附件。',()=>{
+  confirmAction('Delete node','Remove “'+(content(n).title||'this node')+'” and its connections? '+(n.child?'The linked board will be kept. ':'')+(refs.length?'Linked copies will become independent. ':'')+'Attachment files will stay on disk.',()=>{
     mark();
     refs.forEach(r=>{for(const k of ['title','summary','note','runs','links','images','imageViews','imageWidths','art','icon','tag'])r[k]=structuredClone(n[k]);delete r.ref});
     current().nodes=current().nodes.filter(k=>k!==n);
     current().edges=current().edges.filter(e=>e.a!==n.id&&e.b!==n.id);
     closeEditor();select('');refresh();
-  },'删除');
+  },'Delete');
 }
 function duplicate(n,ref=false){
   const v=content(n),copy=structuredClone({...v,id:uid(),child:undefined,star:false,locked:false,ref:ref?v.id:undefined});
@@ -523,13 +523,13 @@ function duplicate(n,ref=false){
 function nodeMenu(id,x,y){
   const n=node(id),child=n.child||content(n).child;
   popup(x,y,[
-    ['edit','编辑节点',()=>editNode(id)],['layers',child?'进入子画布':'创建子画布',()=>openChild(n)],
-    ['line','从这里连线',()=>{switchTool('line');sourceId=id;hint('请选择终点 · Esc 取消');highlight()}],
-    ['star',n.star?'取消收藏':'添加收藏',()=>{mark();n.star=!n.star;refresh();if(activePanel)editNode(id)}],null,
-    ['image','插入图片',()=>pickImages(n)],['link','添加网址',()=>linkForm(n,'web')],
-    ['file','关联本地文件',()=>linkForm(n,'file')],['folder','关联文件夹',()=>linkForm(n,'folder')],null,
-    ['copy','复制节点',()=>duplicate(n)],['lock',n.locked?'解锁位置':'锁定位置',()=>{mark();n.locked=!n.locked;refresh();if(activePanel)editNode(id)}],
-    ['trash','删除节点',()=>removeNode(n),'danger']
+    ['edit','Edit node',()=>editNode(id)],['layers',child?'Open child board':'Create child board',()=>openChild(n)],
+    ['line','Connect from here',()=>{switchTool('line');sourceId=id;hint('Choose a target · Esc to cancel');highlight()}],
+    ['star',n.star?'Remove from favorites':'Add to favorites',()=>{mark();n.star=!n.star;refresh();if(activePanel)editNode(id)}],null,
+    ['image','Insert image',()=>pickImages(n)],['link','Add URL',()=>linkForm(n,'web')],
+    ['file','Link local file',()=>linkForm(n,'file')],['folder','Link folder',()=>linkForm(n,'folder')],null,
+    ['copy','Duplicate node',()=>duplicate(n)],['lock',n.locked?'Unlock position':'Lock position',()=>{mark();n.locked=!n.locked;refresh();if(activePanel)editNode(id)}],
+    ['trash','Delete node',()=>removeNode(n),'danger']
   ]);
 }
 function viewImage(n,i){
@@ -537,18 +537,18 @@ function viewImage(n,i){
   const sources=pictures(n),src=sources[i],saved=n.imageViews?.[i];
   if(!src)return;
   const handles=['nw','n','ne','e','se','s','sw','w'].map(k=>'<i data-handle="'+k+'"></i>').join('');
-  dialog(n.title||'图片','<div class="photo-workspace">'+
-    '<div class="photo-stage" tabindex="0" aria-label="图片预览">'+
-      '<div class="photo-surface" hidden><img draggable="false" alt="大图" src="'+esc(src)+'"></div>'+
-      '<div class="photo-selection" hidden>'+handles+'</div><span class="photo-loading">正在载入图片…</span></div>'+
+  dialog(n.title||'Image','<div class="photo-workspace">'+
+    '<div class="photo-stage" tabindex="0" aria-label="Image preview">'+
+      '<div class="photo-surface" hidden><img draggable="false" alt="Full-size image" src="'+esc(src)+'"></div>'+
+      '<div class="photo-selection" hidden>'+handles+'</div><span class="photo-loading">Loading image…</span></div>'+
     '<div class="photo-tools" hidden>'+
-      '<div class="photo-group"><button data-cmd="minus" title="缩小图片" aria-label="缩小图片">'+ico('minus')+'</button>'+
-      '<output class="photo-zoom"></output><button data-cmd="plus" title="放大图片" aria-label="放大图片">'+ico('plus')+'</button>'+
-      button('','适应窗口','fit')+button('','实际大小','actual')+'</div>'+
-      '<div class="photo-group photo-actions">'+(saved?button('','恢复原图','restore'):'')+button('','裁剪','crop','primary')+'</div>'+
-      '<div class="photo-group photo-crop-actions" hidden><select aria-label="裁剪比例">'+
-      '<option value="0">自由比例</option><option value="1">1:1</option><option value="1.3333333333333333">4:3</option><option value="1.7777777777777777">16:9</option></select>'+
-      button('','取消','cancel')+button('','应用裁剪','apply','primary')+'</div>'+
+      '<div class="photo-group"><button data-cmd="minus" title="Zoom out" aria-label="Zoom out">'+ico('minus')+'</button>'+
+      '<output class="photo-zoom"></output><button data-cmd="plus" title="Zoom in" aria-label="Zoom in">'+ico('plus')+'</button>'+
+      button('','Fit','fit')+button('','Actual size','actual')+'</div>'+
+      '<div class="photo-group photo-actions">'+(saved?button('','Restore original','restore'):'')+button('','Crop','crop','primary')+'</div>'+
+      '<div class="photo-group photo-crop-actions" hidden><select aria-label="Aspect ratio">'+
+      '<option value="0">Freeform</option><option value="1">1:1</option><option value="1.3333333333333333">4:3</option><option value="1.7777777777777777">16:9</option></select>'+
+      button('','Cancel','cancel')+button('','Apply crop','apply','primary')+'</div>'+
     '</div><div class="photo-info"><span></span><output></output></div></div>',()=>{
     const panel=modal.querySelector('.photo-workspace'),find=s=>panel.querySelector(s);
     const stage=find('.photo-stage'),surface=find('.photo-surface'),img=find('img'),frame=find('.photo-selection');
@@ -583,7 +583,7 @@ function viewImage(n,i){
       crop=enabled?(saved?{...view}:{x:full.w*.1,y:full.h*.1,w:full.w*.8,h:full.h*.8}):null;
       ratio.value='0';frame.classList.remove('fixed');
       frame.hidden=!enabled;find('.photo-actions').hidden=enabled;find('.photo-crop-actions').hidden=!enabled;
-      hint.textContent=enabled?'拖动框内移动选区，拖动手柄调整大小。滚轮缩放，拖动框外平移。':'滚轮缩放，拖动图片平移。双击切换实际大小和适应窗口。';
+      hint.textContent=enabled?'Drag the selection to move it or the handles to resize it. Scroll to zoom. Drag outside to pan.':'Scroll to zoom and drag to pan. Double-click to switch between actual size and fit.';
       fit();
     }
     function commit(region){
@@ -646,7 +646,7 @@ function viewImage(n,i){
     stage.onlostpointercapture=stage.onpointerup=stage.onpointercancel=e=>{if(gesture?.id===e.pointerId)gesture=null};
     const ready=()=>{
       if(full||!modal.open||!panel.isConnected)return;
-      if(!img.naturalWidth){find('.photo-loading').textContent='图片无法载入，请检查图片文件是否存在。';return}
+      if(!img.naturalWidth){find('.photo-loading').textContent='Could not load the image. Check that the file still exists.';return}
       full={x:0,y:0,w:img.naturalWidth,h:img.naturalHeight};
       view=saved?{x:saved.x*full.w,y:saved.y*full.h,w:saved.w*full.w,h:saved.h*full.h}:full;
       find('.photo-loading').hidden=true;find('.photo-tools').hidden=false;surface.hidden=false;
@@ -666,23 +666,23 @@ async function openLink(l){
     }
     if(l.kind==='web'){
       const url=new URL(l.path);
-      if(!['https:','http:'].includes(url.protocol))throw Error('仅支持 HTTP 或 HTTPS 网址');
+      if(!['https:','http:'].includes(url.protocol))throw Error('Use an HTTP or HTTPS URL.');
       window.open(url.href,'_blank','noopener,noreferrer');
     }else{
       const res=await api('open',{path:l.path});
-      if(res.revealed)toast('已在资源管理器中定位该文件');
+      if(res.revealed)toast('File selected in File Explorer');
     }
   }catch(err){toast(err.message,4000)}
 }
 function linkForm(n,kind,index=-1){
   const v=content(n),l=v.links[index],web=kind==='web',paper=kind==='paper';
-  dialog((l?'编辑':'添加')+({file:'本地文件',folder:'本地文件夹',web:'网址',paper:'论文'})[kind],
-    '<form id="link-form">'+field('显示名称','name',l?.name,0,'可选')+field(web?'网址':paper?'论文相对路径':'本地路径','path',l?.path,0,web?'https://':paper?'paper/文件名.pdf':'本机完整路径或 paper/文件名.pdf')+
-    '<div class="link-error"></div><div class="dialog-actions">'+(web||paper?'':button('folder','浏览…','pick','outline'))+'<button class="primary">保存链接</button></div></form>',()=>{
+  dialog((l?'Edit ':'Add ')+({file:'local file',folder:'local folder',web:'URL',paper:'paper'})[kind],
+    '<form id="link-form">'+field('Display name','name',l?.name,0,'Optional')+field(web?'URL':paper?'Relative PDF path':'Local path','path',l?.path,0,web?'https://':paper?'paper/filename.pdf':'Full path or paper/filename.pdf')+
+    '<div class="link-error"></div><div class="dialog-actions">'+(web||paper?'':button('folder','Browse…','pick','outline'))+'<button class="primary">Save link</button></div></form>',()=>{
       const name=$('#modal [data-field=name]'),path=$('#modal [data-field=path]'),error=$('.link-error');
       path.focus();
       if(!web&&!paper)$('#modal [data-cmd=pick]').onclick=async e=>{
-        const b=e.currentTarget;b.disabled=true;error.textContent='请在系统窗口中选择';
+        const b=e.currentTarget;b.disabled=true;error.textContent='Choose an item in the system dialog.';
         try {const res=await api('pick',{kind});if(res.path)path.value=res.path;error.textContent=''}
         catch(err){error.textContent=err.message}finally{b.disabled=false}
       };
@@ -691,13 +691,13 @@ function linkForm(n,kind,index=-1){
         if(web){
           if(!/^[a-z][a-z\d+\-.]*:/i.test(val))val='https://'+val;
           try{const url=new URL(val);if(!/^https?:$/.test(url.protocol))throw Error();fallback=url.hostname;val=url.href}
-          catch{error.textContent='请填写有效的 HTTP 或 HTTPS 地址';return}
+          catch{error.textContent='Enter a valid HTTP or HTTPS address.';return}
         }else if(paper||kind==='file'&&isPaper(val.replaceAll('\\','/'))){
           val=val.replaceAll('\\','/');
-          if(!isPaper(val)){error.textContent='请填写 paper/文件名.pdf';return}
+          if(!isPaper(val)){error.textContent='Use a path like paper/filename.pdf';return}
           fallback=val.slice(6);kind='paper';
         }else{
-          if(!/^[a-z]:[\\/]/i.test(val)){error.textContent='请填写本机完整路径或 paper/文件名.pdf';return}
+          if(!/^[a-z]:[\\/]/i.test(val)){error.textContent='Enter a full local path or paper/filename.pdf';return}
           fallback=val.split(/[\\/]/).filter(Boolean).pop();
         }
         mark();v.links[index<0?v.links.length:index]={kind,path:val,name:name.value.trim()||fallback};
@@ -715,12 +715,12 @@ function pickImages(n,paper=false){
 async function addMedia(files,n,pt=center()){
   const b=current(),imgs=[],papers=[];
   try{
-    if(local)throw Error('请从「启动知识画布.cmd」打开，再添加图片或论文。');
+    if(local)throw Error('Open Start.cmd before adding images or papers.');
     const list=Array.from(files);
     for(const file of list){
       const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
       if(!pdf&&!/^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.type))continue;
-      if(file.size>(pdf?95:24)*1024*1024)throw Error(pdf?'单份论文请控制在 95 MB 以内':'单张图片请控制在 24 MB 以内');
+      if(file.size>(pdf?95:24)*1024*1024)throw Error(pdf?'Each PDF must be 95 MB or smaller.':'Each image must be 24 MB or smaller.');
       const data=await new Promise((ok,no)=>{
         const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);
         r.readAsDataURL(pdf?file.slice(0,file.size,'application/pdf'):file);
@@ -730,8 +730,8 @@ async function addMedia(files,n,pt=center()){
       if(pdf)papers.push({kind:'paper',path,name:file.name.replace(/\.pdf$/i,'')});
       else imgs.push(path);
     }
-    if(!imgs.length&&!papers.length){toast('请选择图片或 PDF 论文');return}
-    if(current()!==b||n&&node(n.id)!==n){toast('文件已归档，画布已切换，未关联节点');return}
+    if(!imgs.length&&!papers.length){toast('Choose an image or a PDF.');return}
+    if(current()!==b||n&&node(n.id)!==n){toast('Files saved. The board changed, so the files were not linked to a node.');return}
     if(!n){
       newNode(pt,'node',imgs,false);
       n=node(selected);
@@ -752,8 +752,8 @@ async function addMedia(files,n,pt=center()){
     const v=content(n);
     for(const l of papers)if(!v.links.some(item=>item.kind==='paper'&&item.path===l.path))v.links.push(l);
     transitionLayout(()=>{refresh();editNode(n.id)});
-    if(papers.length)toast('论文已保存到 paper，点击 PDF 即可打开');
-  }catch(e){toast(e.message||'文件读取失败',4200)}
+    if(papers.length)toast('Saved to the paper folder. Click the PDF to open it.');
+  }catch(e){toast(e.message||'Could not read the file.',4200)}
 }
 $('#images').onchange=e=>addMedia(e.target.files,imageTarget);
 document.addEventListener('paste',e=>{
@@ -768,21 +768,21 @@ document.addEventListener('drop',e=>{
 });
 
 function search(ref=false){
-  dialog(ref?'引用已有节点':'搜索知识画布','<input id="query" placeholder="输入名称、摘要或笔记内容" autocomplete="off"><div id="results"></div>',()=>{
+  dialog(ref?'Link existing node':'Search Knowledge Canvas','<input id="query" placeholder="Search titles, summaries and content" autocomplete="off"><div id="results"></div>',()=>{
     const q=$('#query');
     function update(){
       const list=[],s=q.value.trim().toLowerCase(),tree=directory();
       for(const b of graph.boards){
         const trail=ancestry(b.id,tree).map(id=>board(id).title);
-        if(!ref&&b.title.toLowerCase().includes(s))list.push({title:b.title,icon:'layers',detail:trail.slice(0,-1).join(' / ')||'顶层画布',action:()=>enter(b.id)});
+        if(!ref&&b.title.toLowerCase().includes(s))list.push({title:b.title,icon:'layers',detail:trail.slice(0,-1).join(' / ')||'Top-level board',action:()=>enter(b.id)});
         for(const n of b.nodes){
           if(ref&&n.ref)continue;
           const v=content(n);
           if(![v.title,v.summary,v.note,v.tag,...v.links.map(l=>l.name)].join(' ').toLowerCase().includes(s))continue;
-          list.push({title:v.title||'未命名节点',icon:v.icon||'note',detail:trail.join(' / '),action:()=>ref?duplicate(n,true):locate(n.id)});
+          list.push({title:v.title||'Untitled node',icon:v.icon||'note',detail:trail.join(' / '),action:()=>ref?duplicate(n,true):locate(n.id)});
         }
       }
-      $('#results').innerHTML=list.map((o,i)=>'<button class="result" data-index="'+i+'">'+ico(o.icon)+'<span>'+esc(o.title)+'</span><small>'+esc(o.detail)+'</small></button>').join('')||'<p>没有找到匹配内容</p>';
+      $('#results').innerHTML=list.map((o,i)=>'<button class="result" data-index="'+i+'">'+ico(o.icon)+'<span>'+esc(o.title)+'</span><small>'+esc(o.detail)+'</small></button>').join('')||'<p>No matches found</p>';
       $('#results').onclick=e=>{const b=e.target.closest('button');if(b){modal.close();list[b.dataset.index].action()}};
     }
     q.oninput=update;q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#results button')?.click()};q.focus();update();
@@ -791,12 +791,12 @@ function search(ref=false){
 function exportData(){
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([JSON.stringify(graph,null,2)],{type:'application/json'}));
-  link.download='知识画布-'+new Date().toISOString().slice(0,10)+'.json';link.click();
+  link.download='Knowledge-Canvas-'+new Date().toISOString().slice(0,10)+'.json';link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),4000);
 }
 function validate(g){
   const ids=new Set(),owners=new Map();
-  const check=t=>{if(!t)throw Error('备份格式无效，请使用本应用导出的 JSON 文件')};
+  const check=t=>{if(!t)throw Error('Invalid backup. Choose a JSON file exported by Knowledge Canvas.')};
   const id=s=>{check(typeof s==='string'&&/^[\w-]{1,100}$/.test(s)&&!ids.has(s));ids.add(s)};
   const finite=v=>Number.isFinite(v)&&Math.abs(v)<1e10;
   const str=v=>v==null||typeof v==='string';
@@ -860,23 +860,23 @@ $('#load').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
     const data=JSON.parse(await f.text());validate(data);
-    confirmAction('导入备份','将用备份中的 '+data.boards.length+' 张画布替换当前内容。可以撤销，建议先导出当前版本。',()=>{
+    confirmAction('Import backup','Replace your current boards with this backup ('+data.boards.length+' total)? You can undo the import. Export your current work first to keep a copy.',()=>{
       mark();graph=data;graph.revision=revision;enter(graph.active);
-    },'导入');
-  }catch{toast('无法读取备份，请检查 JSON 格式与版本')}
+    },'Import');
+  }catch{toast('Could not read the backup. Check its JSON format and version.')}
   e.target.value='';
 };
 function createBoard(parentId=null){
   const parent=board(parentId);
-  inputDialog(parent?'在「'+parent.title+'」下新建子画布':'新建顶层画布','未命名画布',title=>{
+  inputDialog(parent?'New child board under “'+parent.title+'”':'New top-level board','Untitled board',title=>{
     mark();const id=uid();
     graph.boards.push({id,title,parentId,nodes:[],edges:[]});enter(id);
-  },'创建');
+  },'Create');
 }
 const grip=document.createElement('div');
 grip.id='sideGrip';grip.tabIndex=0;
 grip.setAttribute('role','separator');grip.setAttribute('aria-orientation','vertical');
-grip.setAttribute('aria-label','调整目录宽度');grip.title='拖动调整目录宽度，双击恢复默认';
+grip.setAttribute('aria-label','Resize sidebar');grip.title='Drag to resize. Double-click to reset.';
 $('#sidebar').append(grip);
 function resizeSidebar(width){
   const side=$('#sidebar');
@@ -914,9 +914,9 @@ function moveBoard(id,parentId,relative=null,after=false){
   if(id===relative)return;
   const tree=directory(),b=board(id);
   if(!b||!tree.groups.has(parentId))return;
-  if(ancestry(parentId,tree).includes(id)){toast('无法移到自身或自己的下级画布');return}
+  if(ancestry(parentId,tree).includes(id)){toast('A board cannot move into itself or one of its descendants.');return}
   const oldParent=tree.parents.get(id);
-  if(!relative&&oldParent===parentId){toast('画布已在这个层级');return}
+  if(!relative&&oldParent===parentId){toast('This board is already at this level.');return}
   const siblings=tree.groups.get(parentId).filter(o=>o.id!==id);
   const at=relative?siblings.findIndex(o=>o.id===relative):siblings.length;
   if(at<0)return;
@@ -933,15 +933,15 @@ function boardPicker(moving=null){
   const rows=[];
   function add(id,title,level){
     const selected=moving?parent===id:id===current().id;
-    rows.push('<button type="button" class="result '+(selected?'on':'')+'" data-destination="'+(id||'')+'" style="--level:'+level+'" title="'+esc(title)+'" '+(moving&&selected?'disabled':'')+'>'+ico(id?'layers':'board',16)+'<span>'+esc(title)+'</span>'+(selected?'<small>'+(moving?'当前位置':'当前画布')+'</small>':'')+'</button>');
+    rows.push('<button type="button" class="result '+(selected?'on':'')+'" data-destination="'+(id||'')+'" style="--level:'+level+'" title="'+esc(title)+'" '+(moving&&selected?'disabled':'')+'>'+ico(id?'layers':'board',16)+'<span>'+esc(title)+'</span>'+(selected?'<small>'+(moving?'Current location':'Current board')+'</small>':'')+'</button>');
   }
-  if(moving)add(null,'顶层',0);
+  if(moving)add(null,'Top level',0);
   walkBoards(tree,(b,level)=>{
     if(moving&&ancestry(b.id,tree).includes(moving))return;
     add(b.id,b.title,level+(moving?1:0));
   });
-  dialog(moving?'移动「'+board(moving).title+'」到':'切换画布',
-    (moving?'<div class="tree-caption">下级画布会一起移动，节点上的入口保持不变。</div>':'')+
+  dialog(moving?'Move “'+board(moving).title+'” to':'Switch board',
+    (moving?'<div class="tree-caption">Child boards move with this board. Node links stay intact.</div>':'')+
     '<div id="destinations">'+rows.join('')+'</div>',()=>{
       $('#destinations').onclick=e=>{
         const target=e.target.closest('[data-destination]');if(!target||target.disabled)return;
@@ -954,14 +954,14 @@ function treeMenu(id,x,y){
   const tree=directory(),parent=tree.parents.get(id);
   const siblings=tree.groups.get(parent),at=siblings.findIndex(o=>o.id===id);
   const actions=[
-    ['plus','新建子画布',()=>createBoard(id)],
-    ['edit','重命名画布',()=>renameBoard(id)],
-    ['folder','移动到…',()=>boardPicker(id)]
+    ['plus','New child board',()=>createBoard(id)],
+    ['edit','Rename board',()=>renameBoard(id)],
+    ['folder','Move to…',()=>boardPicker(id)]
   ];
-  if(parent)actions.push(['back','移至顶层',()=>moveBoard(id,null)]);
-  if(at>0)actions.push(['open','同级上移',()=>moveBoard(id,parent,siblings[at-1].id)]);
-  if(at<siblings.length-1)actions.push(['down','同级下移',()=>moveBoard(id,parent,siblings[at+1].id,true)]);
-  if(tree.groups.get(id).length)actions.push(['layers',board(id).folded?'展开下级':'折叠下级',()=>toggleBranch(id)]);
+  if(parent)actions.push(['back','Move to top level',()=>moveBoard(id,null)]);
+  if(at>0)actions.push(['open','Move up',()=>moveBoard(id,parent,siblings[at-1].id)]);
+  if(at<siblings.length-1)actions.push(['down','Move down',()=>moveBoard(id,parent,siblings[at+1].id,true)]);
+  if(tree.groups.get(id).length)actions.push(['layers',board(id).folded?'Expand children':'Collapse children',()=>toggleBranch(id)]);
   popup(x,y,actions);
 }
 $('#tree').oncontextmenu=e=>{
@@ -1024,12 +1024,12 @@ $('#tree').addEventListener('keydown',e=>{
 });
 function renameBoard(id=current().id){
   const b=board(id);
-  inputDialog('重命名画布',b.title,title=>{mark();b.title=title;refresh()});
+  inputDialog('Rename board',b.title,title=>{mark();b.title=title;refresh()});
 }
 function removeBoard(){
   const b=current();
-  if(graph.boards.length===1){toast('请至少保留一张画布');return}
-  confirmAction('删除画布','将移除「'+b.title+'」的节点与连线。下级画布保留为独立画布，可用撤销恢复。',()=>{
+  if(graph.boards.length===1){toast('Keep at least one board.');return}
+  confirmAction('Delete board','Remove “'+b.title+'” and its contents? Child boards will become independent. You can undo this action.',()=>{
     mark();const tree=directory(),parent=tree.parents.get(b.id);
     for(const child of tree.groups.get(b.id)){child.parentId=null;delete child.rank}
     const originals=new Map(b.nodes.map(n=>[n.id,n]));
@@ -1043,28 +1043,28 @@ function removeBoard(){
     }
     graph.boards=graph.boards.filter(o=>o!==b);
     enter(parent||graph.boards[0].id);
-  },'删除');
+  },'Delete');
 }
 function settings(){
   finishMotion();
-  dialog('画布设置',['grid','map','motion'].map((k,i)=>'<label class="pref">'+['显示背景点阵','显示小地图','节点过渡动画'][i]+'<input type="checkbox" data-pref="'+k+'" '+(graph.prefs[k]!==false?'checked':'')+'></label>').join('')+
-    (reducedMotion.matches?'<small>系统已开启减少动态效果，节点会直接移动到目标位置。</small>':'')+
-    '<p>'+current().nodes.length+' 个节点 · '+current().edges.length+' 条连线</p><p>'+(local?'当前使用浏览器暂存。双击启动知识画布.cmd 后导入备份，可将内容写入 HTML。':'保存位置为当前项目的 index.html，图片随画布保存。本地文件和文件夹只记录路径。')+'</p>'+
-    '<div class="add-links">'+button('download','导出备份','export','outline')+button('upload','导入备份','import','outline')+'</div>',()=>{
+  dialog('Board settings',['grid','map','motion'].map((k,i)=>'<label class="pref">'+['Show dot grid','Show minimap','Animate node transitions'][i]+'<input type="checkbox" data-pref="'+k+'" '+(graph.prefs[k]!==false?'checked':'')+'></label>').join('')+
+    (reducedMotion.matches?'<small>Your system has reduced motion enabled. Nodes move instantly.</small>':'')+
+    '<p>Nodes '+current().nodes.length+' · Connections '+current().edges.length+'</p><p>'+(local?'Changes are stored in this browser. Export a backup, launch Start.cmd and import the backup to save to HTML.':'Boards are saved in index.html. Images and papers use relative paths. Other local files and folders are linked by path.')+'</p>'+
+    '<div class="add-links">'+button('download','Export backup','export','outline')+button('upload','Import backup','import','outline')+'</div>',()=>{
       $$('#modal [data-pref]').forEach(i=>i.onchange=()=>{mark();graph.prefs[i.dataset.pref]=i.checked;render();change()});
       $('#modal [data-cmd=export]').onclick=exportData;
       $('#modal [data-cmd=import]').onclick=()=>{modal.close();$('#load').click()};
     });
 }
 function help(){
-  dialog('使用帮助','<div class="help">'+[
-    ['新建 / 编辑节点','双击空白处 / 双击节点'],['切换显示模式','鼠标移到节点上，在悬浮栏选择精简、预览或完整'],['选择文本框','用「在卡片显示」分别控制标题、摘要、内容'],['修改字体','点文字或连线调整格式，外框随文字自动伸缩'],['局部格式','在编辑面板选中文字，再点工具栏。Ctrl + B / I / U 切换粗体、斜体、下划线'],['查看图片','点击封面'],['节点菜单','右键节点或点击 ···'],
-    ['自动让位','展开节点时周围节点会让开，收起后复位。手动拖动会更新位置。'],
-    ['移动画布','拖动空白处或按住空格拖动'],['缩放 / 适应画布','滚轮 / F'],['选择 / 平移','V / H'],
-    ['添加节点 / 文字 / 便签','N / T / B'],['连线','拖动节点边缘圆点，或按 L 依次点击两个节点'],['编辑连线','点击线条或标注'],
-    ['画布目录','名称旁的 + 新建下级，右键可移动或排序'],['整理层级','拖到名称上成为下级，拖到行间重新排序，拖到「我的画布」回到顶层'],
-    ['子画布','右键创建，点击卡片内的子画布按钮进入'],['跨画布引用','顶部 ··· 菜单 → 引用已有节点'],
-    ['插入图片','拖入、粘贴或按 I'],['全局搜索','Ctrl K'],['撤销 / 重做','Ctrl Z / Ctrl Y'],['立即保存','Ctrl S'],['退出当前操作','Esc']
+  dialog('Help','<div class="help">'+[
+    ['New / Edit node','Double-click a blank area to create a node or double-click a node to edit it.'],['Display mode','Hover over a node and pick Compact, Preview or Full.'],['Visible fields','Toggle Show on card for Title, Summary and Content.'],['Format text','Click text or a connection to format it. Labels and cards resize automatically.'],['Selection style','Select text in the editor, then use the toolbar. Ctrl + B / I / U toggle bold, italic and underline.'],['View image','Click the cover image.'],['Node menu','Right-click a node or click ···'],
+    ['Auto spacing','Nearby nodes move aside on expansion and return on collapse. Drag a node to set a new position.'],
+    ['Pan','Drag a blank area or hold Space and drag.'],['Zoom / Fit','Scroll / F'],['Select / Pan','V / H'],
+    ['Node / Text / Note','N / T / B'],['Connect','Drag a node handle or press L and click two nodes.'],['Edit connection','Click the line or its label.'],
+    ['Board tree','Click + beside a board to add a child. Right-click to move or reorder.'],['Organize','Drop on a name to nest, between rows to reorder or on My boards to move to the top level.'],
+    ['Child board','Right-click to create a child board. Use the button on the card to open it.'],['Link a node','Top ··· menu → Link existing node'],
+    ['Insert image','Drop, paste or press I'],['Search','Ctrl K'],['Undo / Redo','Ctrl Z / Ctrl Y'],['Save now','Ctrl S'],['Cancel','Esc']
   ].map(([a,b])=>'<div><span>'+a+'</span><span>'+b+'</span></div>').join('')+'</div>');
 }
 const actions={
@@ -1072,12 +1072,12 @@ const actions={
   minus:()=>zoom(cam.z/1.18),plus:()=>zoom(cam.z*1.18),resetZoom:()=>zoom(1),fit:()=>fit(),
   collapse:()=>document.body.classList.toggle(small()?'expanded':'collapsed'),
   search:()=>search(),help,settings,
-  save:()=>{if(dirty)save();else if(!writing)toast(local?'浏览器暂存模式，请从启动器打开以写回 HTML':'已保存到本地知识画布')},
+  save:()=>{if(dirty)save();else if(!writing)toast(local?'Browser storage only. Use Start.cmd to save to HTML':'Saved locally')},
   board:()=>createBoard(),foldAll:toggleAll,
-  boardMenu:el=>at(el,[['edit','重命名画布',renameBoard],['plus','新建子画布',()=>createBoard(current().id)],['folder','移动到…',()=>boardPicker(current().id)],['layers','新建顶层画布',()=>actions.board()],['trash','删除当前画布',removeBoard,'danger']]),
+  boardMenu:el=>at(el,[['edit','Rename board',renameBoard],['plus','New child board',()=>createBoard(current().id)],['folder','Move to…',()=>boardPicker(current().id)],['layers','New top-level board',()=>actions.board()],['trash','Delete this board',removeBoard,'danger']]),
   switch:()=>boardPicker(),
-  options:el=>at(el,[['link','引用已有节点',()=>search(true)],['edit','重命名画布',renameBoard],['settings','画布设置',settings],null,
-    ['download','导出 JSON 备份',exportData],['upload','导入 JSON 备份',()=>$('#load').click()],null,['help','使用帮助',help]])
+  options:el=>at(el,[['link','Link existing node',()=>search(true)],['edit','Rename board',renameBoard],['settings','Board settings',settings],null,
+    ['download','Export JSON backup',exportData],['upload','Import JSON backup',()=>$('#load').click()],null,['help','Help',help]])
 };
 function useTool(t){
   if(t==='image'){pickImages(node(selected));return}
@@ -1131,9 +1131,9 @@ window.addEventListener('blur',ungrab);
 // Keep the display presets at screen scale, outside the draggable canvas.
 const modeBar=document.createElement('div');
 modeBar.id='modeBar';modeBar.className='float';modeBar.hidden=true;
-modeBar.setAttribute('role','toolbar');modeBar.setAttribute('aria-label','节点显示模式');
+modeBar.setAttribute('role','toolbar');modeBar.setAttribute('aria-label','Node display mode');
 modeBar.innerHTML=Object.entries(displayModes).map(([k,t])=>
-  '<button data-mode="'+k+'" aria-label="切换为'+t+'">'+t+'</button>').join('');
+  '<button data-mode="'+k+'" aria-label="Switch to '+t+'">'+t+'</button>').join('');
 $('main').append(modeBar);
 let hoveredId='',modeTimer,modeBridge;
 function hideModeBar(){
@@ -1196,13 +1196,13 @@ modeBar.onclick=e=>{
 // Text tools are kept outside the zoomed world so they stay readable at any scale.
 const typeBar=document.createElement('div');
 typeBar.id='typeBar';typeBar.className='float';typeBar.hidden=true;
-typeBar.setAttribute('role','toolbar');typeBar.setAttribute('aria-label','文字格式');
+typeBar.setAttribute('role','toolbar');typeBar.setAttribute('aria-label','Text formatting');
 $('main').append(typeBar);
 let typePart='title';
 const families={
-  auto:['默认字体',''],yahei:['微软雅黑','"Microsoft YaHei",sans-serif'],
-  song:['宋体','SimSun,"Songti SC",serif'],kai:['楷体','KaiTi,STKaiti,serif'],
-  hei:['黑体','SimHei,sans-serif'],fang:['仿宋','FangSong,serif'],
+  auto:['Default',''],yahei:['Microsoft YaHei','"Microsoft YaHei",sans-serif'],
+  song:['SimSun','SimSun,"Songti SC",serif'],kai:['KaiTi','KaiTi,STKaiti,serif'],
+  hei:['SimHei','SimHei,sans-serif'],fang:['FangSong','FangSong,serif'],
   serif:['Times New Roman','"Times New Roman",SimSun,serif'],sans:['Arial','Arial,"Microsoft YaHei",sans-serif'],
   mono:['Consolas','Consolas,"Courier New",monospace']
 };
@@ -1292,13 +1292,13 @@ function updateTypeBar(){
   if(!info||drag?.moved){typeBar.hidden=true;return}
   const {part,isLine,f,size,ink,range}=info;
   const btn=(k,title,html,on=false)=>'<button data-fmt="'+k+'" title="'+title+'" aria-label="'+title+'" class="'+(on?'on':'')+'">'+html+'</button>';
-  typeBar.innerHTML=(range?'<span class="range-count">已选 '+[...content(info.obj)[part].slice(range.start,range.end)].length+' 字</span>':isLine?'<span>连线</span>':'<select aria-label="文字范围" data-format="part">'+Object.entries(textNames).map(([k,t])=>'<option value="'+k+'" '+(k===part?'selected':'')+'>'+t+'</option>').join('')+'</select>')+
-    '<select aria-label="字体" data-format="family">'+Object.entries(families).map(([key,val])=>'<option value="'+key+'" '+(key===f.family?'selected':'')+'>'+val[0]+'</option>').join('')+'</select>'+
-    '<div class="sizes">'+btn('smaller','减小字号',ico('minus',14))+'<input aria-label="字号" data-format="size" type="number" min="8" max="120" step="1" value="'+size+'">'+btn('larger','增大字号',ico('plus',14))+'</div>'+
-    btn('bold','加粗','<strong>B</strong>',f.bold??(part==='title'))+btn('italic','斜体','<em>I</em>',f.italic)+btn('underline','下划线','<u>U</u>',f.underline)+
-    '<label class="ink" title="文字颜色" style="--ink:'+esc(ink)+'">A<input type="color" data-format="ink" aria-label="文字颜色" value="'+esc(ink)+'"></label>'+
-    (isLine||range?'':btn('align','切换左对齐、居中、右对齐','<svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7"><path d="M2 4h16M'+({left:2,right:8,center:5}[f.align]||2)+' 10h10M2 16h16"/></svg>'))+
-    '<b></b>'+btn('reset',range?'清除选区格式':'恢复默认字体',ico('undo',15))+(range?'':btn('all','将此格式应用到本画布',ico('layers',16)));
+  typeBar.innerHTML=(range?'<span class="range-count">'+[...content(info.obj)[part].slice(range.start,range.end)].length+' selected</span>':isLine?'<span>Label</span>':'<select aria-label="Text field" data-format="part">'+Object.entries(textNames).map(([k,t])=>'<option value="'+k+'" '+(k===part?'selected':'')+'>'+t+'</option>').join('')+'</select>')+
+    '<select aria-label="Font" data-format="family">'+Object.entries(families).map(([key,val])=>'<option value="'+key+'" '+(key===f.family?'selected':'')+'>'+val[0]+'</option>').join('')+'</select>'+
+    '<div class="sizes">'+btn('smaller','Decrease font size',ico('minus',14))+'<input aria-label="Font size" data-format="size" type="number" min="8" max="120" step="1" value="'+size+'">'+btn('larger','Increase font size',ico('plus',14))+'</div>'+
+    btn('bold','Bold','<strong>B</strong>',f.bold??(part==='title'))+btn('italic','Italic','<em>I</em>',f.italic)+btn('underline','Underline','<u>U</u>',f.underline)+
+    '<label class="ink" title="Text color" style="--ink:'+esc(ink)+'">A<input type="color" data-format="ink" aria-label="Text color" value="'+esc(ink)+'"></label>'+
+    (isLine||range?'':btn('align','Cycle alignment between left, center and right','<svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7"><path d="M2 4h16M'+({left:2,right:8,center:5}[f.align]||2)+' 10h10M2 16h16"/></svg>'))+
+    '<b></b>'+btn('reset',range?'Clear selection formatting':'Reset font',ico('undo',15))+(range?'':btn('all','Apply formatting to this board',ico('layers',16)));
   typeBar.hidden=false;placeTypeBar();
 }
 function setType(key,value,live=false){
@@ -1329,14 +1329,14 @@ typeBar.onclick=e=>{
   if(k==='align')setType('align',({left:'center',center:'right',right:'left'})[f.align]||'center');
   if(k==='all'){
     const list=isLine?current().edges:current().nodes;
-    confirmAction('应用到本画布','将此格式应用到当前画布的 '+list.length+(isLine?' 条连线':' 个节点的'+textNames[part])+'，不影响其他画布。',()=>{
+    confirmAction('Apply to this board','Apply this formatting to '+(isLine?'all connection labels':'the '+textNames[part]+' field on every node')+' on this board? This affects '+list.length+' '+(isLine?'connection':'node')+(list.length===1?'':'s')+'.',()=>{
       mark();
       for(const o of list){
         o.typeStyle??={};
         o.typeStyle[part]={...f,size,ink};
       }
       render();change();
-    },'应用');
+    },'Apply');
   }
 };
 typeBar.oninput=e=>{
@@ -1366,4 +1366,4 @@ editor.addEventListener('focusin',e=>{
   }
 });
 enter(current().id,false);
-if(local)toast('浏览器暂存模式 · 请双击「启动知识画布.cmd」以自动写回 HTML',6500);
+if(local)toast('Browser storage only · Open Start.cmd to save changes automatically to HTML',6500);
