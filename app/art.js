@@ -1,4 +1,5 @@
-// Original, offline illustrations for the example graph. All geometry is in this file.
+// The 3D Reconstruction demo draws its covers locally from the geometry below.
+// Keep these illustrations independent of personal images in app/figure/.
 (() => {
   'use strict';
   const W = 720, H = 350, PI = Math.PI, cache = new Map();
