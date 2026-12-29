@@ -1,0 +1,16 @@
+# Personal notebooks, attachments and exports
+/app/index.html
+/app/figure/
+/app/paper/
+*.json
+*.pdf
+.canvas-*.tmp
+*.bak
+
+# Local tools and desktop metadata
+.codex/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
