@@ -234,6 +234,8 @@ textarea{resize:vertical;min-height:50px}
 .text-field>div:first-child{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px;font-size:13px;font-weight:600}
 .writer{display:block;background:white;border:1px solid #dfe2e9;border-radius:8px;padding:8px 10px;line-height:1.6;width:100%;font-size:14px;color:#282e42;min-height:calc(18px + var(--rows)*22.4px);max-height:42vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;outline:none;resize:vertical;scrollbar-width:thin}
 .writer:focus{outline:2px solid #9486ff;outline-offset:1px}
+.writer[aria-invalid="true"]{border-color:#bf3f48;outline-color:#bf3f48}
+#title-warning{margin-top:7px;font-size:12px;line-height:1.5;color:#a12735;overflow-wrap:anywhere}
 .writer:empty:before{content:attr(data-placeholder);color:#a2a9ba;pointer-events:none}
 .writer::selection,.writer *::selection{background:#d9d4ff}
 #typeBar .range-count{border-radius:5px;background:#efecff;font-weight:600;padding:6px;white-space:nowrap}

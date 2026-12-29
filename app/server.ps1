@@ -406,6 +406,41 @@ function Write-CanvasTransaction($Plan,[string]$TempFile) {
     }
 }
 
+function Get-CanvasTitleGroups($Graph) {
+    $groups = [Collections.Hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    if (!$Graph) { return $groups }
+    foreach ($board in $Graph['boards']) {
+        foreach ($node in $board['nodes']) {
+            if ($node['ref'] -or $node['title'] -isnot [string]) { continue }
+            $key = $node['title'].Trim().Normalize()
+            if (!$key) { continue }
+            if (!$groups.ContainsKey($key)) {
+                $groups[$key] = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            }
+            [void]$groups[$key].Add($node['id'])
+        }
+    }
+    return $groups
+}
+
+# Keep only pre-existing groups, including for undo after a user resolves one.
+$script:legacyTitles = $null
+function Test-CanvasTitles($Graph,$Saved) {
+    if ($null -eq $script:legacyTitles) {
+        $script:legacyTitles = Get-CanvasTitleGroups $Saved
+        foreach ($key in @($script:legacyTitles.psbase.Keys)) {
+            if ($script:legacyTitles[$key].Count -lt 2) { $script:legacyTitles.Remove($key) }
+        }
+    }
+    $groups = Get-CanvasTitleGroups $Graph
+    foreach ($key in $groups.psbase.Keys) {
+        if ($groups[$key].Count -lt 2) { continue }
+        if (!$script:legacyTitles.ContainsKey($key) -or
+            !$groups[$key].IsSubsetOf($script:legacyTitles[$key])) { return $false }
+    }
+    return $true
+}
+
 function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
     if ($Graph -isnot [Collections.IDictionary] -or $Graph['version'] -ne 1 -or
         $Graph['revision'] -isnot [int] -or $Graph['revision'] -lt 1 -or
@@ -433,6 +468,9 @@ function Save-CanvasGraph($Stream,$Graph,[string]$RawJson) {
     }
     if ($Graph['revision'] -ne ($revision+1)) {
         return Send-CanvasError $Stream 409 'Another tab saved changes. Export your current edits, then reload this page.'
+    }
+    if (!(Test-CanvasTitles $Graph $saved)) {
+        return Send-CanvasError $Stream 409 'Node titles must be unique across boards. Choose a different title.'
     }
     $plan = Get-CanvasMediaPlan $Graph $saved
     $hadAliases = $Graph.ContainsKey('mediaAliases')

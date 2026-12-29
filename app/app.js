@@ -52,6 +52,38 @@ const current=()=>board(graph.active)||graph.boards[0],node=id=>current().nodes.
 const edge=id=>current().edges.find(e=>e.id===id);
 const allNodes=()=>graph.boards.flatMap(b=>b.nodes);
 const content=n=>n.ref?allNodes().find(k=>k.id===n.ref)||n:n;
+// Titles belong to independent nodes. A reference edits the same owner.
+const titleKey=value=>(value||'').trim().normalize('NFC').toUpperCase();
+function titleConflict(value,owner){
+  const key=titleKey(value);
+  return key&&graph.boards.find(b=>b.nodes.some(n=>!n.ref&&n!==owner&&titleKey(n.title)===key));
+}
+function freeNodeTitle(value){
+  if(!titleConflict(value))return value;
+  const titles=new Set(allNodes().filter(n=>!n.ref).map(n=>titleKey(n.title)));
+  const base=value.trim().replace(/ \((?:[2-9]|[1-9]\d+)\)$/,'');
+  let i=2;
+  while(titles.has(titleKey(base+' ('+i+')')))i++;
+  return base+' ('+i+')';
+}
+function titleGroups(data){
+  const groups=new Map();
+  for(const b of data.boards)for(const n of b.nodes){
+    if(n.ref)continue;
+    const key=titleKey(n.title);
+    if(!key)continue;
+    if(!groups.has(key))groups.set(key,new Set());
+    groups.get(key).add(n.id);
+  }
+  return groups;
+}
+// Older projects may already contain duplicates. Keep those exact owners editable.
+const legacyTitles=new Map([...titleGroups(graph)].filter(([,ids])=>ids.size>1));
+function importedConflict(data){
+  for(const [key,ids] of titleGroups(data)){
+    if(ids.size>1&&[...ids].some(id=>!legacyTitles.get(key)?.has(id)))return key;
+  }
+}
 // Layout is derived from the saved manual positions. Never serialize a detour.
 const displaced=new Map();
 let motion=null;
@@ -796,7 +828,8 @@ function select(id){
 function newNode(pt,type='node',images=[],edit=true){
   mark();
   const sticky=type==='note',text=type==='text',has=!!images.length;
-  const n={id:uid(),title:has?'':sticky?'Sticky note':text?'Text':'New node',note:'',summary:'',links:[],images,
+  const title=has?'':freeNodeTitle(sticky?'Sticky note':text?'Text':'New node');
+  const n={id:uid(),title,note:'',summary:'',links:[],images,
     color:sticky?'yellow':'purple',mode:text?'compact':sticky?'full':'preview',style:sticky?'sticky':text?'text':'card',
     w:has?270:230,h:has?178:text?60:sticky?175:124};
   n.x=pt.x-n.w/2;n.y=pt.y-n.h/2;

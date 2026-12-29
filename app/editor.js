@@ -216,7 +216,7 @@ function focusWriter(part,all=false){
 }
 function rememberSelection(){
   const box=document.activeElement;
-  if(!box?.matches('.writer')||!editor.contains(box))return;
+  if(!box?.matches('.writer')||!editor.contains(box)||box.getAttribute('aria-invalid')==='true')return;
   const offsets=readOffsets(box);if(!offsets)return;
   const key=box.dataset.field;
   const next=offsets.start===offsets.end?null:{id:selected,part:key,...offsets};
@@ -267,6 +267,11 @@ editor.addEventListener('beforeinput',e=>{
 editor.addEventListener('keydown',e=>{
   if(!e.target.matches('.writer')||e.isComposing||!(e.ctrlKey||e.metaKey))return;
   const k=e.key.toLowerCase(),cmd={b:'bold',i:'italic',u:'underline'}[k];
+  if(e.target.getAttribute('aria-invalid')==='true'&&(cmd||k==='z'||k==='y')){
+    e.preventDefault();e.stopPropagation();
+    if(k==='z'){e.target.blur();focusWriter('title',true)}
+    return;
+  }
   if(cmd){
     e.preventDefault();rememberSelection();
     const info=typeSelection();
@@ -286,7 +291,47 @@ function textField(key,n,rows,placeholder){
   const label=textNames[key],enabled=partsFor(n)[key],id='edit-'+key;
   return '<div class="text-field"><div><label for="'+id+'">'+label+'</label>'+
     '<label class="show-field">Show on card<input type="checkbox" role="switch" aria-label="Show '+label+'" data-part="'+key+'" '+(enabled?'checked':'')+'></label></div>'+
-    '<div class="writer" id="'+id+'" role="textbox" aria-label="'+label+'" aria-multiline="true" contenteditable="plaintext-only" data-field="'+key+'" data-placeholder="'+esc(placeholder)+'" style="--rows:'+rows+'">'+renderText(n,key,true)+'</div></div>';
+    '<div class="writer" id="'+id+'" role="textbox" aria-label="'+label+'" aria-multiline="true" contenteditable="plaintext-only" data-field="'+key+'" data-placeholder="'+esc(placeholder)+'" style="--rows:'+rows+'">'+renderText(n,key,true)+'</div>'+
+    (key==='title'?'<div id="title-warning" role="alert" hidden></div>':'')+'</div>';
+}
+// Leave a conflicting draft in the editor so the user can finish a longer title.
+// The canvas, the child board and autosave only see accepted titles.
+function watchTitle(n,v){
+  const box=writerFor('title'),warning=$('#title-warning');
+  const capture=()=>({title:v.title,runs:structuredClone(v.runs?.title||[]),child:board(v.child)?.title});
+  let original=capture();
+  function clear(){
+    box.removeAttribute('aria-invalid');box.removeAttribute('aria-describedby');
+    warning.hidden=true;warning.textContent='';
+  }
+  box.onfocus=()=>{original=capture()};
+  box.onblur=()=>{
+    if(warning.hidden)return;
+    clear();paintWriter(n,'title');
+    toast('Node titles must be unique. The previous title was restored.');
+  };
+  box.oncompositionend=()=>{
+    if(box.isConnected)box.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  return value=>{
+    // Focus can span several autosaves. Keep the last saved title on a later conflict.
+    if(!dirty&&!writing&&warning.hidden)original=capture();
+    const conflict=value!==original.title&&titleConflict(value,v);
+    if(!conflict){
+      if(!warning.hidden){clear();pendingTextEdit=null}
+      return true;
+    }
+    selectionInfo=null;pendingTextEdit=null;
+    box.setAttribute('aria-invalid','true');box.setAttribute('aria-describedby','title-warning');
+    warning.textContent='Node titles must be unique. This title is already in “'+conflict.title+'”.';
+    warning.hidden=false;
+    if(v.title!==original.title){
+      v.title=original.title;saveRuns(v,'title',original.runs);
+      if(board(v.child))board(v.child).title=original.child;
+      refresh();
+    }
+    return false;
+  };
 }
 function changePart(n,key,enabled){
   n.parts={...partsFor(n),[key]:enabled};
@@ -395,6 +440,7 @@ function editNode(id,focus=false){
   const old=editor.querySelector('.editor-content')?.scrollTop||0;
   editor.innerHTML=html;
   for(const part of Object.keys(textNames))formatText(writerFor(part),n,part);
+  const acceptTitle=watchTitle(n,v);
   if(sameNode)editor.querySelector('.editor-content').scrollTop=old;
   reveal(n);updateTypeBar();
   if(focus)focusWriter('title',true);
@@ -408,17 +454,19 @@ function editNode(id,focus=false){
       redrawNodeMode(n,true);return;
     }
     const key=e.target.dataset.field;if(!key)return;
-    mark(id+key);
+    if(key==='title'&&e.isComposing){pendingTextEdit=null;return}
     const writing=e.target.matches('.writer');
     let val=writing?writerText(e.target):e.target.value,caret;
     if(writing){
-      if(pendingTextEdit?.multiline){
+      if(pendingTextEdit?.multiline&&!e.target.hasAttribute('aria-invalid')){
         const {start,end,multiline}=pendingTextEdit,old=v[key]||'';
         val=old.slice(0,start)+multiline+old.slice(end);
         caret=start+multiline.length;
       }
-      selectionInfo=null;rebaseRuns(v,key,val,pendingTextEdit);pendingTextEdit=null;
+      if(key==='title'&&!acceptTitle(val))return;
     }
+    mark(id+key);
+    if(writing){selectionInfo=null;rebaseRuns(v,key,val,pendingTextEdit);pendingTextEdit=null}
     if(['style','font'].includes(key))n[key]=key==='font'?+val:val;else v[key]=val;
     if(key==='title'&&board(v.child))board(v.child).title=val.trim()||'Untitled board';
     if(writing&&!e.isComposing){
@@ -461,12 +509,16 @@ function editNode(id,focus=false){
     else if(cmd==='lock')n.locked=!n.locked;
     else if(cmd==='star')n.star=!n.star;
     else if(cmd==='delimg'){
+      if(isFigure(v.images[+param]))toast('Image unlinked. The file is still in figure/.');
       if(+param<v.images.length)v.images.splice(+param,1);else delete v.art;
       v.imageViews?.splice(+param,1);
       v.imageWidths?.splice(+param,1);
       if(!v.imageViews?.some(Boolean))delete v.imageViews;
     }
-    else if(cmd==='dellink')v.links.splice(+param,1);
+    else if(cmd==='dellink'){
+      if(v.links[+param]?.kind==='paper')toast('Paper unlinked. The file is still in paper/.');
+      v.links.splice(+param,1);
+    }
     refresh();editNode(n.id);
   };
 }
@@ -531,12 +583,23 @@ function attachBoard(n){
 function removeEdge(id){
   mark();current().edges=current().edges.filter(e=>e.id!==id);lineId='';closeEditor();render();change();
 }
+function assignCopyTitle(n){
+  const title=freeNodeTitle(n.title);
+  if(title!==n.title){rebaseRuns(n,'title',title);n.title=title}
+}
+function detachReference(n,source){
+  for(const key of ['title','summary','note','runs','links','images','imageViews','imageWidths','art','icon','tag']){
+    n[key]=structuredClone(source[key]);
+  }
+  assignCopyTitle(n);
+  delete n.ref;
+}
 function removeNode(n){
   const refs=allNodes().filter(o=>o.ref===n.id);
   confirmAction('Delete node','Remove “'+(content(n).title||'this node')+'” and its connections? '+(n.child?'The linked board will be kept. ':'')+(refs.length?'Linked copies will become independent. ':'')+'Attachment files will stay on disk.',()=>{
     mark();
-    refs.forEach(r=>{for(const k of ['title','summary','note','runs','links','images','imageViews','imageWidths','art','icon','tag'])r[k]=structuredClone(n[k]);delete r.ref});
     current().nodes=current().nodes.filter(k=>k!==n);
+    refs.forEach(r=>detachReference(r,n));
     current().edges=current().edges.filter(e=>e.a!==n.id&&e.b!==n.id);
     closeEditor();select('');refresh();
   },'Delete');
@@ -548,7 +611,10 @@ function duplicate(n,ref=false){
   if(ref){
     const p=center();copy.x=p.x-copy.w/2;copy.y=p.y-copy.h/2;
     copy.images=[];copy.links=[];copy.note='';delete copy.runs;delete copy.imageViews;delete copy.imageWidths;
-  }else{const {x,y}=displayBox(n);copy.x=x+32;copy.y=y+32}
+  }else{
+    assignCopyTitle(copy);
+    const {x,y}=displayBox(n);copy.x=x+32;copy.y=y+32;
+  }
   current().nodes.push(copy);select(copy.id);refresh();
 }
 function nodeMenu(id,x,y){
@@ -755,7 +821,8 @@ async function addMedia(files,n,pt=center()){
     const isPdf=file=>file.type==='application/pdf'||/\.pdf$/i.test(file.name);
     const list=Array.from(files).filter(file=>isPdf(file)||/^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.type));
     const first=list.find(isPdf)||list[0];
-    const title=(n&&content(n).title?.trim())||first?.name.replace(/\.[^.]+$/,'').trim()||'';
+    const base=(n&&content(n).title?.trim())||first?.name.replace(/\.[^.]+$/,'').trim()||'';
+    const title=n?base:freeNodeTitle(base);
     for(const file of list){
       const pdf=isPdf(file);
       if(file.size>(pdf?95:24)*1024*1024)throw Error(pdf?'Each PDF must be 95 MB or smaller.':'Each image must be 24 MB or smaller.');
@@ -772,7 +839,7 @@ async function addMedia(files,n,pt=center()){
     if(current()!==b||n&&node(n.id)!==n){toast('Files saved. The board changed, so the files were not linked to a node.');return}
     if(!n){
       n=newNode(pt,'node',imgs,false);
-      n.title=title;
+      n.title=freeNodeTitle(title);
       if(!papers.length){refresh();return}
     }else{
       const v=content(n);
@@ -902,11 +969,13 @@ $('#load').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
     const data=JSON.parse(await f.text());validate(data);
+    const conflict=importedConflict(data);
+    if(conflict){toast('Node titles must be unique. Duplicate in backup: “'+conflict+'”.',5500);return}
     confirmAction('Import backup','Replace your current boards with this backup ('+data.boards.length+' total)? You can undo the import. Export your current work first to keep a copy.',()=>{
       mark();graph=data;graph.revision=revision;enter(graph.active);
     },'Import');
   }catch{toast('Could not read the backup. Check its JSON format and version.')}
-  e.target.value='';
+  finally{e.target.value=''}
 };
 function createBoard(parentId=null){
   const parent=board(parentId);
@@ -1075,15 +1144,11 @@ function removeBoard(){
     mark();const tree=directory(),parent=tree.parents.get(b.id);
     for(const child of tree.groups.get(b.id)){child.parentId=null;delete child.rank}
     const originals=new Map(b.nodes.map(n=>[n.id,n]));
+    graph.boards=graph.boards.filter(o=>o!==b);
     for(const n of allNodes()){
       if(n.child===b.id)delete n.child;
-      if(originals.has(n.ref)){
-        const orig=originals.get(n.ref);
-        for(const key of ['title','summary','note','runs','links','images','imageViews','imageWidths','art','icon','tag'])n[key]=structuredClone(orig[key]);
-        delete n.ref;
-      }
+      if(originals.has(n.ref))detachReference(n,originals.get(n.ref));
     }
-    graph.boards=graph.boards.filter(o=>o!==b);
     enter(parent||graph.boards[0].id);
   },'Delete');
 }
@@ -1114,7 +1179,11 @@ const actions={
   minus:()=>zoom(cam.z/1.18),plus:()=>zoom(cam.z*1.18),resetZoom:()=>zoom(1),fit:()=>fit(),
   collapse:()=>document.body.classList.toggle(small()?'expanded':'collapsed'),
   search:()=>search(),help,settings,
-  save:()=>{if(dirty)save();else if(!writing)toast(local?'Browser storage only. Use Start.cmd to save to HTML':'Saved locally')},
+  save:()=>{
+    const warning=editor.querySelector('#title-warning:not([hidden])');
+    if(warning&&!editor.hidden){toast(warning.textContent);return}
+    if(dirty)save();else if(!writing)toast(local?'Browser storage only. Use Start.cmd to save to HTML':'Saved locally');
+  },
   board:()=>createBoard(),foldAll:toggleAll,
   boardMenu:el=>at(el,[['edit','Rename board',renameBoard],['plus','New child board',()=>createBoard(current().id)],['folder','Move to…',()=>boardPicker(current().id)],['layers','New top-level board',()=>actions.board()],['trash','Delete this board',removeBoard,'danger']]),
   switch:()=>boardPicker(),
