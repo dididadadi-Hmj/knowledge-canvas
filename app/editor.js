@@ -236,6 +236,7 @@ function updateCardText(el,n,part){
   const text=el?.querySelector(part==='title'?'.node-head strong':part==='summary'?'.summary':'.long-note');
   if(!text)return false;
   text.innerHTML=renderText(n,part);
+  updateReading(el,n);
   return true;
 }
 function editSpan(info,key,value,live){
@@ -649,12 +650,13 @@ function viewImage(n,i){
   dialog(n.title||'Image','<div class="photo-workspace">'+
     '<div class="photo-stage" tabindex="0" aria-label="Image preview">'+
       '<div class="photo-surface" hidden><img draggable="false" alt="Full-size image" src="'+esc(src)+'"></div>'+
+      '<canvas class="photo-lens" aria-hidden="true" hidden></canvas>'+
       '<div class="photo-selection" hidden>'+handles+'</div><span class="photo-loading">Loading image…</span></div>'+
     '<div class="photo-tools" hidden>'+
       '<div class="photo-group"><button data-cmd="minus" title="Zoom out" aria-label="Zoom out">'+ico('minus')+'</button>'+
       '<output class="photo-zoom"></output><button data-cmd="plus" title="Zoom in" aria-label="Zoom in">'+ico('plus')+'</button>'+
       button('','Fit','fit')+button('','Actual size','actual')+'</div>'+
-      '<div class="photo-group photo-actions">'+(saved?button('','Restore original','restore'):'')+button('','Crop','crop','primary')+'</div>'+
+      '<div class="photo-group photo-actions">'+button('','Magnifier','lens')+(saved?button('','Restore original','restore'):'')+button('','Crop','crop','primary')+'</div>'+
       '<div class="photo-group photo-crop-actions" hidden><select aria-label="Aspect ratio">'+
       '<option value="0">Freeform</option><option value="1">1:1</option><option value="1.3333333333333333">4:3</option><option value="1.7777777777777777">16:9</option></select>'+
       button('','Cancel','cancel')+button('','Apply crop','apply','primary')+'</div>'+
@@ -664,6 +666,36 @@ function viewImage(n,i){
     img.dataset.owner=n.id;img.dataset.index=i;
     const ratio=find('select'),zoom=find('.photo-zoom'),hint=find('.photo-info span'),size=find('.photo-info output');
     let full,view,crop,gesture,scale=1,left=0,top=0;
+    const lens=find('.photo-lens'),lensButton=find('[data-cmd="lens"]');
+    let lensOn=false,point;
+    function hideLens(){point=null;lens.hidden=true}
+    function toggleLens(on){
+      lensOn=on;hideLens();
+      lensButton.setAttribute('aria-pressed',String(on));
+      stage.classList.toggle('lens-on',on);
+      hint.textContent=crop?'Drag the selection to move it or the handles to resize it. Scroll to zoom. Drag outside to pan.':on?'Move over the image to magnify details. Scroll to zoom and drag to pan.':'Scroll to zoom and drag to pan. Double-click to switch between actual size and fit.';
+    }
+    function drawLens(){
+      if(!point||!view||crop)return;
+      const {x,y}=point,W=stage.clientWidth,H=stage.clientHeight;
+      const u=(x-left)/scale,v=(y-top)/scale;
+      if(x<0||x>W||y<0||y>H||u<0||u>view.w||v<0||v>view.h){lens.hidden=true;return}
+      // Sample the original pixels inside the saved crop, independent of the fitted preview.
+      const w=Math.min(360,Math.floor(W/2)-28),h=Math.min(216,H-20,Math.round(w*2/3));
+      if(w<=0||h<=0){lens.hidden=true;return}
+      const mag=Math.max(1,scale*3),sw=Math.min(view.w,w/mag),sh=Math.min(view.h,h/mag);
+      const sx=view.x+clamp(u-sw/2,0,view.w-sw),sy=view.y+clamp(v-sh/2,0,view.h-sh);
+      const dpr=window.devicePixelRatio||1,pw=Math.round(w*dpr),ph=Math.round(h*dpr);
+      if(lens.width!==pw||lens.height!==ph){
+        lens.width=pw;lens.height=ph;lens.style.width=w+'px';lens.style.height=h+'px';
+      }
+      const ctx=lens.getContext('2d');
+      ctx.setTransform(pw/w,0,0,ph/h,0,0);ctx.clearRect(0,0,w,h);
+      ctx.drawImage(img,sx,sy,sw,sh,(w-sw*mag)/2,(h-sh*mag)/2,sw*mag,sh*mag);
+      const px=x+w+28<=W?x+18:x-w-18,py=clamp(y-h/2,10,H-h-10);
+      lens.style.transform='translate('+Math.round(px)+'px,'+Math.round(py)+'px)';
+      lens.hidden=false;
+    }
     // Coordinates are in original image pixels until the crop is committed.
     function draw(){
       const box=crop?full:view,w=box.w*scale,h=box.h*scale;
@@ -675,6 +707,7 @@ function viewImage(n,i){
       if(crop)place(frame,left+crop.x*scale,top+crop.y*scale,crop.w*scale,crop.h*scale);
       zoom.value=Math.round(scale*1000)/10+'%';
       size.value=Math.round((crop||view).w)+' × '+Math.round((crop||view).h)+' px';
+      if(lensOn)drawLens();
     }
     function fitScale(){
       const box=crop?full:view;
@@ -693,7 +726,7 @@ function viewImage(n,i){
       crop=enabled?(saved?{...view}:{x:full.w*.1,y:full.h*.1,w:full.w*.8,h:full.h*.8}):null;
       ratio.value='0';frame.classList.remove('fixed');
       frame.hidden=!enabled;find('.photo-actions').hidden=enabled;find('.photo-crop-actions').hidden=!enabled;
-      hint.textContent=enabled?'Drag the selection to move it or the handles to resize it. Scroll to zoom. Drag outside to pan.':'Scroll to zoom and drag to pan. Double-click to switch between actual size and fit.';
+      toggleLens(false);
       fit();
     }
     function commit(region){
@@ -714,6 +747,7 @@ function viewImage(n,i){
       if(cmd==='plus'||cmd==='minus')magnify(scale*(cmd==='plus'?1.25:.8));
       if(cmd==='fit')fit();
       if(cmd==='actual')magnify(1);
+      if(cmd==='lens'&&!crop)toggleLens(!lensOn);
       if(cmd==='crop'||cmd==='cancel')chooseCrop(cmd==='crop');
       if(cmd==='restore')commit(null);
       if(cmd==='apply')commit({x:crop.x/full.w,y:crop.y/full.h,w:crop.w/full.w,h:crop.h/full.h,ratio:crop.w/crop.h});
@@ -722,6 +756,7 @@ function viewImage(n,i){
       if(!full)return;
       e.preventDefault();
       const r=stage.getBoundingClientRect();
+      if(lensOn)point={x:e.clientX-r.left,y:e.clientY-r.top};
       magnify(scale*Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-200,200)*.002),e.clientX-r.left,e.clientY-r.top);
     };
     stage.ondblclick=()=>{if(full&&!crop)Math.abs(scale-1)<.001?fit():magnify(1)};
@@ -731,7 +766,12 @@ function viewImage(n,i){
       gesture={id:e.pointerId,kind,x:e.clientX,y:e.clientY,left,top,box:{...crop}};
       stage.setPointerCapture(e.pointerId);e.preventDefault();
     };
+    stage.onpointerleave=hideLens;
     stage.onpointermove=e=>{
+      if(lensOn&&e.isPrimary){
+        point={x:e.offsetX,y:e.offsetY};
+        if(!gesture)drawLens();
+      }
       const g=gesture;if(!g||e.pointerId!==g.id)return;
       const dx=e.clientX-g.x,dy=e.clientY-g.y,b=g.box,k=g.kind;
       if(k==='pan'){left=g.left+dx;top=g.top+dy}
@@ -1183,6 +1223,7 @@ function help(){
     ['New / Edit node','Double-click a blank area to create a node or double-click a node to edit it.'],['Display mode','Hover over a node and pick Compact, Preview or Full.'],['Visible fields','Toggle Show on card for Title, Summary and Content.'],['Format text','Click text or a connection to format it. Labels and cards resize automatically.'],['Selection style','Select text in the editor, then use the toolbar. Ctrl + B / I / U toggle bold, italic and underline.'],['View image','Click the cover image.'],['Node menu','Right-click a node or click ···'],
     ['Auto spacing','Nearby nodes move aside on expansion and return on collapse. Drag a node to set a new position.'],
     ['Pan','Drag a blank area or hold Space and drag.'],['Zoom / Fit','Scroll / F'],['Select / Pan','V / H'],
+    ['Overview','G to open, Esc to return. Click a node to focus it.'],['Magnifier','Open an image, choose Magnifier, then point at a detail.'],
     ['Node / Text / Note','N / T / B'],['Connect','Drag a node handle or press L and click two nodes.'],['Edit connection','Click the line or its label.'],
     ['Board tree','Click + beside a board to add a child. Right-click to move or reorder.'],['Organize','Drop on a name to nest, between rows to reorder or on My boards to move to the top level.'],
     ['Child board','Right-click to create a child board. Use the button on the card to open it.'],['Link a node','Top ··· menu → Link existing node'],
@@ -1245,6 +1286,7 @@ document.addEventListener('keydown',e=>{
   const t=tools.find(a=>a&&a[2].toLowerCase()===k);
   if(t)useTool(t[0]);
   if(k==='f')fit();
+  if(k==='g')openOverview();
   if(k==='?')help();
   if(k==='enter'&&node(selected))editNode(selected);
   if(k==='delete'||k==='backspace'){
