@@ -95,6 +95,7 @@ Press **Ctrl Z** to restore the attachment and its file, or **Ctrl Y** to redo t
 The first image serves as the cover. Switch to **Full** to see all images.
 
 - Click the cover or a thumbnail to open the viewer. Scroll or use the zoom buttons, drag to pan, and double-click to switch between actual size and fit to window.
+- Choose **Magnifier** and point at small print or an equation to inspect it while keeping the whole image in sight. The lens samples the original image and turns off when you start cropping.
 - To resize the image on the card, use the width slider in the editor. The adjacent reset button restores automatic sizing. Zooming in the viewer leaves the card unchanged.
 - Choose **Crop** and move or resize the selection. Use a freeform crop or choose 1:1, 4:3, or 16:9. Apply the crop to save the selection. The original image stays intact, so you can adjust the crop or restore the original later.
 
@@ -128,6 +129,12 @@ Use the upper-right **…** menu to reference an existing node. References share
 
 Hold **Space** and drag to pan, scroll to zoom, or click the minimap to jump to a location. If the sidebar is collapsed, reopen it with the upper-left button.
 
+### Read the whole map
+
+Press **F** to fit the existing layout in the editor. Below 63% zoom, cards prioritize readable titles. Zoom back in to see the original text formatting and media.
+
+Press **G** or click **Overview** beside the zoom controls to use the whole window. The overview spaces titles apart and includes images and summaries when space permits. Hover over a node to highlight its connections and preview its contents. Click to focus that node in the editor, or press **Esc** to return to your previous view. Opening the overview leaves saved positions and font sizes unchanged.
+
 1. Drag from a dot on a node's edge to another node. Alternatively, press **L**, then click the source and destination. You can add multiple connections to the same node.
 2. Click a line or label to edit the text, color, thickness, dash pattern, arrowheads, endpoints, and curvature.
 3. Labels grow with the font size and preserve manual line breaks. If a large label crowds a node, bend the line or move the nodes farther apart. **F** fits both nodes and labels in the window.
@@ -140,6 +147,7 @@ Hold **Space** and drag to pan, scroll to zoom, or click the minimap to jump to 
 | **Ctrl+S** | Save immediately |
 | **Ctrl+Z** / **Ctrl+Y** | Undo / redo in the current page session |
 | **F** | Fit the board in the window |
+| **G** | Open the overview. Press **Esc** to return. |
 | **L** | Connect nodes |
 | **Space** + drag | Pan the board |
 | **Esc** | Exit the current tool |
