@@ -146,9 +146,7 @@ function Read-CanvasAliases {
     return Get-CanvasAliases ($jsonParser.DeserializeObject($raw))
 }
 
-function Send-CanvasMedia($Stream,[string]$Folder,[string]$EncodedName) {
-    # Decode only the filename, then reject separators, device names and links.
-    $leaf = [Uri]::UnescapeDataString($EncodedName)
+function Read-CanvasMedia($Stream,[string]$Folder,[string]$Leaf) {
     if (!(Test-CanvasMediaName $leaf)) { return Send-CanvasError $Stream 400 'Invalid attachment name.' }
     $mime = $mediaTypes[[IO.Path]::GetExtension($leaf)]
     if (($Folder -eq 'paper') -ne ($mime -eq 'application/pdf')) {
@@ -173,7 +171,13 @@ function Send-CanvasMedia($Stream,[string]$Folder,[string]$EncodedName) {
     if (!(Test-CanvasMediaContent $bytes $mime)) {
         return Send-CanvasError $Stream 400 'The file contents do not match its extension.'
     }
-    Send-HttpResponse $Stream 200 $mime $bytes
+    return @{Path=$path;Mime=$mime;Bytes=$bytes}
+}
+
+function Send-CanvasMedia($Stream,[string]$Folder,[string]$EncodedName) {
+    # HTTP paths are encoded. The open API already receives a literal filename.
+    $media = Read-CanvasMedia $Stream $Folder ([Uri]::UnescapeDataString($EncodedName))
+    if ($media) { Send-HttpResponse $Stream 200 $media.Mime $media.Bytes }
 }
 
 function Save-CanvasMedia($Stream,$Data) {
@@ -700,7 +704,25 @@ function Select-CanvasAttachment($Stream,[string]$Kind) {
     Send-CanvasJson $Stream @{ok=$true;path=$path}
 }
 
-function Open-CanvasAttachment($Stream,[string]$LocalPath) {
+function Start-CanvasWps([string]$Path) {
+    try {
+        # Use only the registered executable. Never run a registry command string.
+        $key = 'HKEY_CLASSES_ROOT\KWPS.PDF.9\shell\open\command'
+        $command = [Microsoft.Win32.Registry]::GetValue($key,'',$null)
+        if (!$command -or $command -notmatch '^\s*"([A-Za-z]:\\[^"]+\\wps\.exe)"\s+/prometheus\s+/pdf\s+"%1"\s*$') { return $false }
+        $exe = $Matches[1]
+        if ([IO.DriveInfo]::new($exe.Substring(0,1)).DriveType -ne 'Fixed' -or ![IO.File]::Exists($exe)) { return $false }
+        Start-Process -FilePath $exe -ArgumentList ('/prometheus /pdf "' + $Path + '"') -ErrorAction Stop
+        return $true
+    } catch { return $false }
+}
+
+function Open-CanvasAttachment($Stream,[string]$LocalPath,[bool]$PreferWps) {
+    if ($LocalPath.StartsWith('paper/',[StringComparison]::Ordinal) -and (Test-CanvasRelative $LocalPath)) {
+        $media = Read-CanvasMedia $Stream 'paper' $LocalPath.Substring(6)
+        if (!$media) { return }
+        $LocalPath = $media.Path
+    }
     # Never pass user input to a shell. Only accept local drive paths, no UNC, devices or ADS.
     if ($LocalPath -notmatch '^[A-Za-z]:[\\/]' -or $LocalPath.Substring(2) -match '[:<>"|?*\x00-\x1F]') {
         return Send-CanvasError $Stream 400 'Enter a full path on a local drive.'
@@ -712,19 +734,25 @@ function Open-CanvasAttachment($Stream,[string]$LocalPath) {
     }
     $explorer = Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe'
     $reveal = $false
+    $fallback = $false
     if ([IO.Directory]::Exists($path)) {
         Start-Process -FilePath $explorer -ArgumentList ('"' + $path + '"')
     } elseif ([IO.File]::Exists($path)) {
         $viewable = @('.txt','.pdf','.docx','.xlsx','.pptx','.jpg','.jpeg','.png','.gif',
                       '.bmp','.tif','.tiff','.webp','.mp3','.wav','.mp4','.mov')
-        if ([IO.Path]::GetExtension($path) -in $viewable) {
-            Start-Process -FilePath $path
+        $extension = [IO.Path]::GetExtension($path)
+        if ($extension -in $viewable) {
+            $tryWps = $PreferWps -and $extension -eq '.pdf'
+            if (!$tryWps -or !(Start-CanvasWps $path)) {
+                Start-Process -FilePath $path
+                $fallback = $tryWps
+            }
         } else {
             Start-Process -FilePath $explorer -ArgumentList ('/select,"' + $path + '"')
             $reveal = $true
         }
     } else { return Send-CanvasError $Stream 404 'File or folder not found. Check the path.' }
-    Send-CanvasJson $Stream @{ok=$true;revealed=$reveal}
+    Send-CanvasJson $Stream @{ok=$true;revealed=$reveal;fallback=$fallback}
 }
 
 # The listener accepts a single request per connection. A strict whitelist is used for all routes.
@@ -802,7 +830,7 @@ function Invoke-CanvasRequest($Client) {
             '/api/save' { Save-CanvasGraph $stream $data $raw }
             '/api/media' { Save-CanvasMedia $stream $data }
             '/api/pick' { Select-CanvasAttachment $stream $data['kind'] }
-            '/api/open' { Open-CanvasAttachment $stream $data['path'] }
+            '/api/open' { Open-CanvasAttachment $stream $data['path'] ($data['preferWps'] -is [bool] -and $data['preferWps']) }
             default { Send-CanvasError $stream 404 'Endpoint not found.' }
         }
     } catch {

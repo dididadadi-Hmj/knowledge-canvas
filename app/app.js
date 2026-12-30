@@ -511,7 +511,7 @@ function photoHTML(v,src,i,thumbnail=false){
 function resourceIcon(l){return l.kind==='paper'?'<b class="pdf-label">PDF</b>':ico(l.kind==='web'?'link':l.kind,15)}
 function paperLink(l,short=''){
   const name=esc(l.name||l.path);
-  return '<a class="'+(short?'quick-pdf':'link-pill paper-link')+'" href="'+esc(mediaURL(l.path))+'" target="_blank" rel="noopener" title="Open local paper · '+name+'" aria-label="Open local paper '+name+'">'+(short?esc(short):resourceIcon(l)+name)+'</a>';
+  return '<a class="'+(short?'quick-pdf':'link-pill paper-link')+'" data-paper="'+esc(l.path)+'" href="'+esc(mediaURL(l.path))+'" target="_blank" rel="noopener" title="Open local paper · '+name+'" aria-label="Open local paper '+name+'">'+(short?esc(short):resourceIcon(l)+name)+'</a>';
 }
 // Deliberately small, offline math subset. Only generated tags enter the DOM.
 function formula(src) {

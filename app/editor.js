@@ -809,9 +809,10 @@ function viewImage(n,i){
     if(img.complete)ready();
   });
 }
+const preferWps=()=>!local&&(graph.prefs.wpsPDF??false);
 async function openLink(l){
   try{
-    if(l.kind==='paper'&&isPaper(l.path)){
+    if(l.kind==='paper'&&isPaper(l.path)&&!preferWps()){
       window.open(mediaURL(l.path),'_blank','noopener,noreferrer');return;
     }
     if(l.kind==='web'){
@@ -819,7 +820,8 @@ async function openLink(l){
       if(!['https:','http:'].includes(url.protocol))throw Error('Use an HTTP or HTTPS URL.');
       window.open(url.href,'_blank','noopener,noreferrer');
     }else{
-      const res=await api('open',{path:l.path});
+      const res=await api('open',{path:l.path,preferWps:preferWps()});
+      if(res.fallback)toast('WPS is unavailable. Opened with the Windows default app.',4000);
       if(res.revealed)toast('File selected in File Explorer');
     }
   }catch(err){toast(err.message,4000)}
@@ -1216,6 +1218,7 @@ function removeBoard(id=current().id){
 function settings(){
   finishMotion();
   dialog('Board settings',['grid','map','motion'].map((k,i)=>'<label class="pref">'+['Show dot grid','Show minimap','Animate node transitions'][i]+'<input type="checkbox" data-pref="'+k+'" '+(graph.prefs[k]!==false?'checked':'')+'></label>').join('')+
+    (local?'':'<label class="pref">Prefer WPS for local PDFs<input type="checkbox" data-pref="wpsPDF" '+(preferWps()?'checked':'')+'></label>')+
     (reducedMotion.matches?'<small>Your system has reduced motion enabled. Nodes move instantly.</small>':'')+
     '<p>Nodes '+current().nodes.length+' · Connections '+current().edges.length+'</p><p>'+(local?'Changes are stored in this browser. Export a backup, launch Start.cmd and import the backup to save to HTML.':'Boards are saved in index.html. Images and papers use relative paths. Other local files and folders are linked by path.')+'</p>'+
     '<div class="add-links">'+button('download','Export backup','export','outline')+button('upload','Import backup','import','outline')+'</div>',()=>{
@@ -1271,6 +1274,12 @@ document.addEventListener('click',e=>{
   else if(d.resource!=null)openLink(content(node(byId(el))).links[d.resource]);
 });
 stage.addEventListener('click',e=>{
+  const paper=e.target.closest('a[data-paper]');
+  if(paper&&preferWps()&&!e.defaultPrevented&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
+    e.preventDefault();
+    openLink({kind:'paper',path:paper.dataset.paper});
+    return;
+  }
   if(e.target.dataset.photo!=null&&tool==='pointer'&&node(byId(e.target))&&e.detail===1&&performance.now()-movedAt>150)viewImage(content(node(byId(e.target))),+e.target.dataset.photo);
 });
 document.addEventListener('keydown',e=>{
