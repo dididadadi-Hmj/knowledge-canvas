@@ -1042,7 +1042,8 @@ stage.addEventListener('contextmenu',e=>{
   e.preventDefault();const id=byId(e.target),line=e.target.closest('[data-edge]')?.dataset.edge;
   if(id){select(id);nodeMenu(id,e.clientX,e.clientY)}
   else if(line)editLine(line);
-  else popup(e.clientX,e.clientY,[['node','Add node here',()=>newNode(point(e))],['note','Add sticky note here',()=>newNode(point(e),'note')],['fit','Fit to view',()=>fit()]]);
+  else popup(e.clientX,e.clientY,[['node','Add node here',()=>newNode(point(e))],['note','Add sticky note here',()=>newNode(point(e),'note')],['fit','Fit to view',()=>fit()],
+    null,['trash','Delete current board',()=>removeBoard(),'danger']]);
 });
 const mini=$('#mini');
 function mapMove(e){

@@ -1127,6 +1127,7 @@ function treeMenu(id,x,y){
   if(at>0)actions.push(['open','Move up',()=>moveBoard(id,parent,siblings[at-1].id)]);
   if(at<siblings.length-1)actions.push(['down','Move down',()=>moveBoard(id,parent,siblings[at+1].id,true)]);
   if(tree.groups.get(id).length)actions.push(['layers',board(id).folded?'Expand children':'Collapse children',()=>toggleBranch(id)]);
+  actions.push(null,['trash','Delete board',()=>removeBoard(id),'danger']);
   popup(x,y,actions);
 }
 $('#tree').oncontextmenu=e=>{
@@ -1191,10 +1192,14 @@ function renameBoard(id=current().id){
   const b=board(id);
   inputDialog('Rename board',b.title,title=>{mark();b.title=title;refresh()});
 }
-function removeBoard(){
-  const b=current();
+function removeBoard(id=current().id){
+  const b=board(id);
+  if(!b)return;
   if(graph.boards.length===1){toast('Keep at least one board.');return}
-  confirmAction('Delete board','Remove “'+b.title+'” and its contents? Child boards will become independent. You can undo this action.'+removalNotice(b.nodes),()=>{
+  const children=directory().groups.get(id).length;
+  const detail='Delete “'+b.title+'” and its contents ('+b.nodes.length+' nodes, '+b.edges.length+' connections)? '+
+    (children?'Child boards will be kept at the top level. ':'')+'You can undo this action.';
+  confirmAction('Delete board',detail+removalNotice(b.nodes),()=>{
     mark();const tree=directory(),parent=tree.parents.get(b.id);
     for(const n of b.nodes)queueMediaRemoval(n);
     for(const child of tree.groups.get(b.id)){child.parentId=null;delete child.rank}
@@ -1204,7 +1209,8 @@ function removeBoard(){
       if(n.child===b.id)delete n.child;
       if(originals.has(n.ref))detachReference(n,originals.get(n.ref));
     }
-    enter(parent||graph.boards[0].id);
+    if(graph.active===id)enter(parent||graph.boards[0].id);
+    else enter(graph.active,true,true);
   },'Delete');
 }
 function settings(){
