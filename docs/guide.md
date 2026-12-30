@@ -116,6 +116,7 @@ Copy the **entire project folder**, including the program files, `app/index.html
 - Use the up and down arrows to move through the tree. Left and right collapse or expand branches and move between parents and children. Press **Enter** to open the selected board.
 - Drag the sidebar's right edge to resize it. Double-click the edge to restore the default width.
 - Drop a board onto another board's name to move the whole branch under it. Drop between rows to reorder boards or onto **My boards** to return a branch to the top level. The right-click and **…** menus offer the same operations.
+- Right-click a board name and choose **Delete board**, or right-click blank space on the canvas and choose **Delete current board**. Check the name and counts before confirming. Child boards move to the top level. Deleting another board leaves your current view in place. Press **Ctrl+Z** to undo. At least one board must remain.
 
 Moving a board preserves existing links from cards. Breadcrumbs, search results, and the board switcher follow the new hierarchy. Use **Ctrl+Z** to undo a move.
 
