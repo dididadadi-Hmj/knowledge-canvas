@@ -101,9 +101,11 @@ The first image serves as the cover. Switch to **Full** to see all images.
 
 ### Opening papers and other files
 
-Hover over a node and click its PDF button, or click the paper's name in **Full** mode. The browser opens the local PDF in a new tab. Web links remain separate.
+Hover over a node and click its PDF button, or click the paper's name in **Full** mode. By default, the browser opens the local copy in a new tab.
 
-Open a linked file or folder from the editor or the expanded card. Windows opens common image, PDF, and Office files in the default application and locates other file types in File Explorer. Update any absolute paths when you move the original files.
+To use WPS Office, launch **Start.cmd** and turn on **Prefer WPS for local PDFs** in **Board settings**. This applies to papers and linked local PDFs opened from cards or the editor. If WPS cannot start, the app uses the Windows default reader. Web links and Windows file associations stay unchanged. To open one paper in the browser, hold **Ctrl** while clicking the PDF button or paper name on its card. Opening `index.html` directly always uses the browser for papers.
+
+Open a linked file or folder from the editor or the expanded card. Windows uses its default application for common images, Office files, and linked PDFs unless you enable the WPS option for PDFs. Other file types appear in File Explorer. Update any absolute paths when you move the original files.
 
 ### Moving a project
 
